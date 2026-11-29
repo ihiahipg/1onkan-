@@ -252,6 +252,12 @@ Deno.serve(async (request) => {
       for (const field of ["firstMoveMs", "timeToTargetMs"] as const) {
         if (trial[field] !== null && !boundedNumber(trial[field], 0, 600000)) return json({ error: `invalid_${field}` }, 400, cors);
       }
+      const weakPrioritySelected = trial.weakPrioritySelected === undefined || trial.weakPrioritySelected === null
+        ? null
+        : trial.weakPrioritySelected;
+      if (weakPrioritySelected !== null && typeof weakPrioritySelected !== "boolean") {
+        return json({ error: "invalid_weakPrioritySelected" }, 400, cors);
+      }
       const targetReplayCount = trial.targetReplayCount === undefined ? 0 : trial.targetReplayCount;
       if (typeof targetReplayCount !== "number" || !Number.isInteger(targetReplayCount) || targetReplayCount < 0 || targetReplayCount > 1000) {
         return json({ error: "invalid_targetReplayCount" }, 400, cors);
@@ -281,6 +287,7 @@ Deno.serve(async (request) => {
         max_post_target_deviation_cents: trial.maxPostTargetDeviationCents,
         snap_count: trial.snapCount,
         target_replay_count: targetReplayCount,
+        weak_priority_selected: weakPrioritySelected,
         movement_trace: trace,
       }, { onConflict: "session_id,question_number", ignoreDuplicates: true });
       if (trialError) return json({ error: "trial_write_failed" }, 500, cors);

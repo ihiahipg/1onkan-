@@ -361,8 +361,8 @@ h1 {
       <p class="note">音の高さは周波数の対数スケールに基づいています</p>
     </main>
 
-    <script src="../pilot-data-config.js?v=20261114-id-flow"></script>
-    <script src="../pilot-data.js?v=20261114-id-flow"></script>
+    <script src="../pilot-data-config.js?v=weak-priority-v1"></script>
+    <script src="../pilot-data.js?v=weak-priority-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
 const PITCH_CLASS_NAMES = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
@@ -456,6 +456,7 @@ const activeShotOscillators = new Set(); let currentReferenceNote = null; let pr
   maxPostTargetDeviationCents: null,
   snapCount: 0,
   targetReplayCount: 0,
+  weakPrioritySelected: null,
   promptPhase: "idle",
   promptTimers: [],
   sliderReplayRestoreTimer: null,
@@ -854,6 +855,7 @@ function startQuestion() {
   const weakChoices = weakNotes.filter((item) => item.name !== state.previousTargetName);
   const shouldFocus = weakChoices.length > 0 && Math.random() < WEAK_NOTE_CHANCE;
   const note = shouldFocus ? randomItem(weakChoices) : randomItem(choices.length > 0 ? choices : pool);
+  state.weakPrioritySelected = shouldFocus;
   state.previousTargetName = note.name;
   void 0;
 
@@ -977,6 +979,7 @@ function recordQuestion(correct, skipped = false) {
         maxPostTargetDeviationCents: state.maxPostTargetDeviationCents === null ? null : Number(state.maxPostTargetDeviationCents.toFixed(1)),
         snapCount: state.snapCount,
         targetReplayCount: state.targetReplayCount,
+        weakPrioritySelected: state.weakPrioritySelected,
         movementTrace: state.movementTrace,
       },
     });

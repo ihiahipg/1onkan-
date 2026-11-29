@@ -42,6 +42,7 @@ select
   t.max_post_target_deviation_cents,
   t.snap_count,
   t.target_replay_count,
+  t.weak_priority_selected,
   t.movement_trace,
   t.saved_at
 from public.study_trials t

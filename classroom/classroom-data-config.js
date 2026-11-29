@@ -3,5 +3,5 @@
 window.PILOT_DATA_CONFIG = {
   projectUrl: "https://kuhsictdijmhbyupnyza.supabase.co",
   publishableKey: "sb_publishable_9WP51av0SJXMQ3qf4BFOdw_jdSYx8Xo",
-  appVersion: "classroom-v5",
+  appVersion: "classroom-v6",
 };

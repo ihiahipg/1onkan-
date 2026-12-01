@@ -381,6 +381,7 @@ h1 {
 
     <script src="../classroom-data-config.js?v=weak-priority-v1"></script>
     <script src="../classroom-data.js?v=weak-priority-v1"></script>
+    <script src="../group-settings.js?v=teacher-demo-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
 const PITCH_CLASS_NAMES = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
@@ -398,20 +399,15 @@ const STAFF_SPACE = 24;
 const TREBLE_STAFF_LINE_MIDIS = [77, 74, 71, 67, 64];
 const SNAP_CENTS = 32;
 const TOTAL_QUESTIONS = 10;
-const GROUP_CONFIG = {
-  A: { feedback: true, sliderSound: true },
-  B: { feedback: false, sliderSound: true },
-  C: { feedback: true, sliderSound: false },
-  D: { feedback: false, sliderSound: false },
-};
+const GROUP_CONFIG = window.PITCH_STUDY_CONFIG.groups;
 const GROUP = (document.documentElement.dataset.group || "A").toUpperCase();
 const STUDY_MODE = document.documentElement.dataset.mode || "training";
 const PILOT_APP_VERSION = window.PILOT_DATA_CONFIG?.appVersion || "classroom-v5";
 const EXPERIMENT = GROUP_CONFIG[GROUP] || GROUP_CONFIG.A;
 const HISTORY_STORAGE_KEY = `pitchTrainerRelativeHistoryV1-${GROUP}`;
-const ADAPTIVE_MIN_TOTAL = 20;
-const ADAPTIVE_MIN_PER_NOTE = 3;
-const WEAK_NOTE_CHANCE = 0.7;
+const ADAPTIVE_MIN_TOTAL = window.PITCH_STUDY_CONFIG.adaptive.minTotal;
+const ADAPTIVE_MIN_PER_NOTE = window.PITCH_STUDY_CONFIG.adaptive.minPerNote;
+const WEAK_NOTE_CHANCE = window.PITCH_STUDY_CONFIG.adaptive.weakNoteChance;
 const RELATIVE_OFFSETS = Array.from({ length: 25 }, (_, index) => index - 12);
 let F_MIN = REFERENCE_FREQUENCIES[6] / 2;
 let F_MAX = REFERENCE_FREQUENCIES[6] * 2;

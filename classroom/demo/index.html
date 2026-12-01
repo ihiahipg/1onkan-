@@ -352,7 +352,7 @@ h1 {
         <button class="demo-group-button" type="button" data-demo-group="D" aria-pressed="false">D群</button>
       </nav>
     </main>
-    <script src="../group-settings.js?v=teacher-demo-v3"></script>
+    <script src="../group-settings.js?v=snap-cue-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
 const PITCH_CLASS_NAMES = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
@@ -1411,7 +1411,7 @@ function onPointerMove(event) {
 
       state.snappedNote = note;
       state.snapFlash = true;
-      if (EXPERIMENT.sliderSound) playSnapSound(note.freq);
+      if (EXPERIMENT.snapCue) playSnapSound(note.freq);
       render();
 
       window.setTimeout(() => {

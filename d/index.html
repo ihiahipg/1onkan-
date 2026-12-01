@@ -361,7 +361,7 @@ h1 {
       <p class="note">音の高さは周波数の対数スケールに基づいています</p>
     </main>
 
-    <script src="../pilot-data-config.js?v=weak-priority-v1"></script>
+    <script src="../pilot-data-config.js?v=snap-cue-v1"></script>
     <script src="../pilot-data.js?v=weak-priority-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
@@ -381,10 +381,10 @@ const TREBLE_STAFF_LINE_MIDIS = [77, 74, 71, 67, 64];
 const SNAP_CENTS = 32;
 const TOTAL_QUESTIONS = 10;
 const GROUP_CONFIG = {
-  A: { feedback: true, sliderSound: true },
-  B: { feedback: false, sliderSound: true },
-  C: { feedback: true, sliderSound: false },
-  D: { feedback: false, sliderSound: false },
+  A: { feedback: true, sliderSound: true, snapCue: true },
+  B: { feedback: false, sliderSound: true, snapCue: true },
+  C: { feedback: true, sliderSound: false, snapCue: true },
+  D: { feedback: false, sliderSound: false, snapCue: true },
 };
 const GROUP = (document.documentElement.dataset.group || "A").toUpperCase();
 const STUDY_MODE = document.documentElement.dataset.mode || "training";
@@ -1600,7 +1600,7 @@ function onPointerMove(event) {
       recordMovementSample(note.freq, now);
       state.snappedNote = note;
       state.snapFlash = true;
-      playSnapSound(note.freq);
+      if (EXPERIMENT.snapCue) playSnapSound(note.freq);
       render();
 
       window.setTimeout(() => {

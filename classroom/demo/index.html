@@ -2,343 +2,149 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#090a0b" />
-  <title>A〜D群の実験デモ | 音感トレーニング研究</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <title>音感トレーニング｜先生向けデモ</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #090a0b;
-      --panel: #121416;
-      --panel-2: #191c1f;
-      --line: rgba(255,255,255,.1);
-      --muted: #a0a6aa;
-      --text: #f5f6f7;
-      --mint: #80dfbf;
-      --mint-dark: #173a30;
-      --blue: #a7c5ff;
-      --radius: 24px;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: radial-gradient(ellipse at 50% -20%, #21332e 0, transparent 44%), var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Hiragino Sans", "Yu Gothic", sans-serif;
-      line-height: 1.55;
-    }
-    button, input { font: inherit; }
-    button { color: inherit; }
-    .page { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 34px 0 64px; }
-    .topline { display:flex; align-items:center; justify-content:space-between; gap:16px; color:var(--muted); font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
-    .brand { display:flex; align-items:center; gap:10px; }
-    .brand-mark { width:10px; height:10px; border-radius:50%; background:var(--mint); box-shadow:0 0 18px #80dfbf77; }
-    .demo-pill { border:1px solid #80dfbf55; color:var(--mint); border-radius:999px; padding:5px 11px; font-size:12px; letter-spacing:.03em; text-transform:none; }
-    .hero { padding:64px 0 34px; max-width:760px; }
-    .eyebrow { color:var(--mint); font-size:14px; font-weight:650; letter-spacing:.04em; }
-    h1 { font-size:clamp(34px, 6vw, 60px); line-height:1.06; letter-spacing:-.045em; margin:14px 0 18px; }
-    .lead { max-width:680px; color:#bdc2c5; font-size:clamp(16px, 2vw, 19px); margin:0; }
-    .notice { display:flex; gap:12px; align-items:flex-start; padding:16px 18px; border:1px solid #d6b77340; background:#3c321c55; border-radius:16px; color:#e7d8b5; font-size:14px; }
-    .notice strong { color:#fff1c8; }
-    .notice-icon { flex:0 0 auto; color:#f1d58b; font-weight:800; }
-    .layout { display:grid; grid-template-columns:minmax(0, 1.05fr) minmax(320px, .95fr); gap:20px; align-items:start; margin-top:24px; }
-    .panel { background:linear-gradient(155deg, #171a1c, #101213); border:1px solid var(--line); border-radius:var(--radius); padding:24px; box-shadow:0 22px 80px #0004; }
-    .panel + .panel { margin-top:18px; }
-    .section-kicker { color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
-    h2 { font-size:22px; letter-spacing:-.025em; margin:5px 0 5px; }
-    .sub { color:var(--muted); font-size:14px; margin:0 0 18px; }
-    .groups { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; margin:18px 0 22px; }
-    .group-button { min-height:64px; border:1px solid var(--line); background:#1b1e20; border-radius:15px; cursor:pointer; font-size:20px; font-weight:750; transition:background .18s, border-color .18s, transform .18s; }
-    .group-button:hover { transform:translateY(-1px); border-color:#ffffff32; }
-    .group-button[aria-pressed="true"] { background:var(--mint-dark); border-color:#80dfbfaa; color:var(--mint); box-shadow:inset 0 0 0 1px #80dfbf22; }
-    .condition-row { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; padding:15px 0; border-top:1px solid var(--line); }
-    .condition-name { color:#c6cbce; font-size:14px; }
-    .state-badge { flex:0 0 auto; min-width:56px; text-align:center; border-radius:999px; padding:4px 9px; font-size:12px; font-weight:700; }
-    .state-badge.on { color:var(--mint); background:#19382f; }
-    .state-badge.off { color:#b0b6ba; background:#25292c; }
-    .experiment-note { margin:17px 0 0; color:var(--muted); font-size:13px; }
-    .sound-card { background:#0c0e0f; border:1px solid var(--line); border-radius:19px; padding:20px; }
-    .sound-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
-    .sound-caption { color:var(--muted); font-size:13px; }
-    .note-large { font-size:30px; font-weight:750; letter-spacing:-.03em; margin-top:2px; }
-    .tone-state { color:var(--muted); background:#1b1e20; border-radius:999px; padding:6px 10px; font-size:12px; white-space:nowrap; }
-    .tone-state.active { color:var(--mint); background:#18382e; }
-    .slider-wrap { margin:29px 0 8px; }
-    input[type="range"] { width:100%; accent-color:var(--mint); cursor:ns-resize; }
-    .range-labels { display:flex; justify-content:space-between; color:#7e8589; font-size:12px; margin-top:1px; }
-    .slider-help { color:#9ea5a9; font-size:13px; margin:17px 0 0; min-height:40px; }
-    .replay-button, .draw-button { width:100%; border:1px solid #80dfbf66; background:#16352c; color:#d9ffef; border-radius:14px; min-height:48px; margin-top:15px; cursor:pointer; font-weight:700; }
-    .replay-button:hover, .draw-button:hover { background:#1d473a; }
-    .replay-button:disabled { opacity:.5; cursor:default; }
-    .adaptive-demo { margin-top:17px; padding:16px; background:#181b1d; border:1px solid var(--line); border-radius:16px; }
-    .adaptive-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-    .adaptive-title { font-size:14px; font-weight:700; }
-    .mock-label { color:#cad8ff; font-size:11px; border-radius:999px; background:#23304a; padding:4px 8px; white-space:nowrap; }
-    .weak-list { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0 4px; }
-    .weak-chip { border:1px solid #ffffff15; color:#ccd1d4; background:#202427; border-radius:999px; padding:5px 9px; font-size:12px; }
-    .draw-result { min-height:23px; color:#c2c8cb; font-size:13px; margin:12px 0 0; }
-    .draw-result strong { color:var(--mint); }
-    .factor-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
-    .factor { background:#16191b; border:1px solid var(--line); border-radius:16px; padding:16px; }
-    .factor-icon { color:var(--mint); font-size:18px; }
-    .factor h3 { font-size:14px; margin:7px 0 4px; }
-    .factor p { color:var(--muted); font-size:12px; margin:0; }
-    .matrix { margin-top:28px; }
-    .matrix table { width:100%; border-collapse:collapse; margin-top:12px; font-size:13px; }
-    th, td { padding:11px 9px; border-top:1px solid var(--line); text-align:left; }
-    th { color:#9ba2a6; font-weight:600; }
-    td:first-child { font-weight:750; color:var(--mint); }
-    .footer-note { border-top:1px solid var(--line); margin-top:32px; padding-top:19px; color:#858d91; font-size:12px; }
-    @media (max-width:780px) {
-      .page { width:min(100% - 24px, 600px); padding-top:22px; }
-      .hero { padding:43px 0 27px; }
-      .layout { grid-template-columns:1fr; }
-      .panel { padding:20px; }
-      .groups { grid-template-columns:repeat(4,1fr); }
-      .topline { font-size:11px; }
-    }
-    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; transition:none!important; } }
+    :root { color-scheme:dark; --bg:#0a0a0a; --card:#161616; --line:#2c2c2c; --muted:#888; --mint:#78d9bc; --text:#eee; }
+    * { box-sizing:border-box; }
+    html,body { min-height:100%; margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    body { padding-bottom:calc(102px + env(safe-area-inset-bottom)); }
+    button { font:inherit; color:inherit; }
+    .app-shell { width:min(100%,460px); min-height:100dvh; margin:auto; padding:14px 16px 18px; display:flex; flex-direction:column; align-items:center; }
+    .app-header { text-align:center; margin-bottom:14px; }
+    .eyebrow { margin:0 0 6px; color:#777; font-size:10px; letter-spacing:5px; }
+    h1 { margin:0; font-size:22px; font-weight:350; letter-spacing:1px; }
+    .demo-label { margin:6px 0 0; color:#a5dcca; font-size:11px; }
+    .notice { width:100%; margin:0 0 10px; padding:9px 11px; border:1px solid #534627; border-radius:9px; background:#19160f; color:#d9c990; font-size:11px; line-height:1.45; }
+    .trainer-card { width:100%; max-width:360px; margin-bottom:10px; padding:12px 8px 14px; border:1px solid var(--line); border-radius:18px; background:var(--card); box-shadow:0 2px 24px #0008; }
+    .status { min-height:22px; margin:0 0 8px; text-align:center; color:#999; font-size:13px; }
+    .prompt { margin:0 4px 8px; color:#aaa; text-align:center; font-size:12px; }
+    .score-wrap { display:flex; align-items:stretch; justify-content:center; gap:10px; height:min(52vh,390px); min-height:270px; padding:3px 0 8px; touch-action:none; }
+    .staff { width:min(57%,210px); height:100%; overflow:visible; }
+    .staff line { stroke:#515653; stroke-width:1; }
+    .piano { position:relative; width:62px; height:100%; border:1px solid #777; border-radius:3px; overflow:hidden; }
+    .key { position:absolute; left:0; width:100%; height:4%; border-bottom:1px solid #777; background:#e5e2dc; }
+    .key.black { z-index:2; left:0; width:58%; height:3%; border:1px solid #080908; border-radius:0 2px 2px 0; background:#202321; }
+    .key.active { background:#78d9bc; box-shadow:inset 0 0 0 1px #3a9879; }
+    .pitch-readout { align-self:center; min-width:74px; color:var(--mint); font-size:13px; text-align:center; }
+    .pitch-slider { writing-mode:vertical-lr; direction:rtl; width:34px; height:100%; accent-color:var(--mint); touch-action:none; }
+    .controls { width:100%; max-width:360px; display:grid; gap:8px; margin-bottom:11px; }
+    .button { min-height:46px; padding:11px 14px; border:1px solid #343434; border-radius:10px; background:#161616; color:#ddd; cursor:pointer; }
+    .button.primary { border-color:#eee; background:#eee; color:#111; font-weight:600; }
+    .button.secondary { border-color:#3c6457; background:#15231e; }
+    .condition { width:100%; max-width:360px; padding:11px 13px; border:1px solid var(--line); border-radius:12px; background:#111; }
+    .condition-heading { margin:0 0 8px; color:#999; font-size:11px; }
+    .condition-row { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-top:1px solid #242424; font-size:12px; }
+    .badge { color:#aaa; }
+    .badge.on { color:var(--mint); }
+    .bottom-group { position:fixed; z-index:5; right:0; bottom:0; left:0; padding:9px 16px calc(10px + env(safe-area-inset-bottom)); background:#111e; border-top:1px solid #333; backdrop-filter:blur(16px); }
+    .bottom-inner { width:min(100%,360px); margin:auto; }
+    .group-caption { margin:0 0 7px; color:#999; text-align:center; font-size:11px; }
+    .groups { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+    .group-button { height:42px; border:1px solid #393939; border-radius:10px; background:#1a1a1a; font-size:16px; font-weight:700; cursor:pointer; }
+    .group-button[aria-pressed="true"] { border-color:var(--mint); background:#17362c; color:var(--mint); }
+    .below { width:min(100%,360px); margin:14px auto; color:#888; font-size:11px; line-height:1.6; }
+    @media (min-width:700px) { .app-shell { padding-top:22px; } .score-wrap { height:390px; } }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important; } }
   </style>
 </head>
 <body>
-  <main class="page">
-    <div class="topline">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Pitch Learning Study</span></div>
-      <span class="demo-pill">先生向けデモ</span>
-    </div>
-
-    <header class="hero">
-      <div class="eyebrow">音感トレーニング研究｜条件の違いを体験</div>
-      <h1>同じ練習でも、<br>支援方法を変えると？</h1>
-      <p class="lead">A〜D群の違いを、同じお題で比べるための説明用ページです。スライダー音と、苦手音を優先する練習支援を切り替えて体験できます。</p>
+  <main class="app-shell">
+    <header class="app-header">
+      <p class="eyebrow">PITCH TRAINER</p>
+      <h1>音感トレーニング</h1>
+      <p class="demo-label">先生向けデモ｜参加者データは使いません</p>
     </header>
-
-    <aside class="notice" role="note">
-      <span class="notice-icon" aria-hidden="true">●</span>
-      <div><strong>これは説明用のデモです。</strong>参加コードは不要で、練習結果・操作・音声は保存されず、Supabaseにも送信されません。苦手音の履歴は説明用に作った架空の例です。</div>
-    </aside>
-
-    <div class="layout">
-      <section class="panel" aria-labelledby="conditionTitle">
-        <div class="section-kicker">Condition</div>
-        <h2 id="conditionTitle">群の条件を選ぶ</h2>
-        <p class="sub">どの群も同じ音程課題を使い、下の2つの支援を組み合わせます。</p>
-        <div class="groups" role="group" aria-label="デモする群">
-          <button class="group-button" type="button" data-group="A" aria-pressed="true">A群</button>
-          <button class="group-button" type="button" data-group="B" aria-pressed="false">B群</button>
-          <button class="group-button" type="button" data-group="C" aria-pressed="false">C群</button>
-          <button class="group-button" type="button" data-group="D" aria-pressed="false">D群</button>
-        </div>
-
-        <div class="condition-row">
-          <div class="condition-name">スライダーを動かしている間、音が連続して変化する</div>
-          <span class="state-badge on" id="soundBadge">あり</span>
-        </div>
-        <div class="condition-row">
-          <div class="condition-name">過去の回答から苦手な音程を優先し、音程別の振り返りを表示する</div>
-          <span class="state-badge on" id="feedbackBadge">あり</span>
-        </div>
-        <p class="experiment-note" id="groupSummary">A群は2つの支援を組み合わせた条件です。</p>
-
-        <div class="matrix">
-          <div class="section-kicker">2 × 2 design</div>
-          <table aria-label="4群の機能一覧">
-            <thead><tr><th>群</th><th>スライダー音</th><th>苦手音優先・振り返り</th></tr></thead>
-            <tbody>
-              <tr><td>A</td><td>あり</td><td>あり</td></tr>
-              <tr><td>B</td><td>あり</td><td>なし</td></tr>
-              <tr><td>C</td><td>なし</td><td>あり</td></tr>
-              <tr><td>D</td><td>なし</td><td>なし</td></tr>
-            </tbody>
-          </table>
-        </div>
+    <aside class="notice">説明用のデモです。参加コード不要・結果は保存されず、Supabaseにも送信されません。</aside>
+    <section class="trainer-card" aria-label="音感トレーニングのデモ">
+      <p class="status" id="status">スタートを押してください</p>
+      <p class="prompt">基準音：ド4　／　お題：ミ4（＋4半音）</p>
+      <div class="score-wrap" id="scoreWrap" aria-label="音の高さを調整">
+        <svg class="staff" id="staff" viewBox="0 0 180 360" role="img" aria-label="五線譜上の音の高さ">
+          <line x1="12" y1="62" x2="168" y2="62"/><line x1="12" y1="112" x2="168" y2="112"/><line x1="12" y1="162" x2="168" y2="162"/><line x1="12" y1="212" x2="168" y2="212"/><line x1="12" y1="262" x2="168" y2="262"/>
+          <line x1="76" y1="55" x2="76" y2="270" stroke="#353a37" stroke-dasharray="2 6"/>
+          <ellipse id="staffNote" cx="76" cy="212" rx="12" ry="8" fill="#eee" transform="rotate(-18 76 212)"/>
+          <text id="staffName" x="15" y="34" fill="#a6d9c3" font-size="10">ド4</text>
+        </svg>
+        <div class="pitch-readout"><span id="readout">ド4</span></div>
+        <input class="pitch-slider" id="slider" type="range" min="-12" max="12" step="0.01" value="0" aria-label="音の高さを上下に調整" />
+        <div class="piano" id="piano" aria-label="鍵盤の表示"></div>
+      </div>
+      <div class="controls">
+        <button class="button secondary" id="replay" type="button">基準音 → お題の音を聞く</button>
+        <button class="button primary" id="start" type="button">スタート</button>
+      </div>
+      <section class="condition" aria-live="polite">
+        <p class="condition-heading" id="groupTitle">A群の体験</p>
+        <div class="condition-row"><span>スライダー操作中の音</span><strong class="badge on" id="sliderSound">あり</strong></div>
+        <div class="condition-row"><span>苦手音程の優先・振り返り</span><strong class="badge on" id="weakSupport">あり</strong></div>
       </section>
-
-      <div>
-        <section class="panel" aria-labelledby="practiceTitle">
-          <div class="section-kicker">Try the same prompt</div>
-          <h2 id="practiceTitle">スライダー音の違い</h2>
-          <p class="sub">例題：基準音はド4。お題はミ4（基準音から＋4半音）です。</p>
-          <div class="sound-card">
-            <div class="sound-top">
-              <div><div class="sound-caption">現在のスライダー音</div><div class="note-large" id="currentNote">ド4</div></div>
-              <span class="tone-state active" id="toneState">動かすと音が鳴ります</span>
-            </div>
-            <div class="slider-wrap">
-              <input id="pitchSlider" type="range" min="-12" max="12" step="0.01" value="0" aria-label="基準音からの音の高さを動かす" />
-              <div class="range-labels"><span>−12半音</span><span>基準音 0</span><span>＋12半音</span></div>
-            </div>
-            <p class="slider-help" id="sliderHelp">A・B群では、動かしている間の音高が連続して変わります。C・D群では、画面上の位置は変わりますが、操作中の音は鳴りません。</p>
-            <button class="replay-button" id="playExample" type="button">例題の音を聞く</button>
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="adaptiveTitle">
-          <div class="section-kicker">Practice support</div>
-          <h2 id="adaptiveTitle">苦手音を優先する例</h2>
-          <p class="sub">本番の判定結果ではなく、動きを説明するための架空の履歴です。</p>
-          <div class="adaptive-demo">
-            <div class="adaptive-head">
-              <span class="adaptive-title">例として苦手と判定した音程</span>
-              <span class="mock-label">架空の履歴</span>
-            </div>
-            <div class="weak-list" aria-label="デモ用の苦手音程">
-              <span class="weak-chip">短3度 下</span><span class="weak-chip">完全5度 上</span><span class="weak-chip">長3度 上</span>
-            </div>
-            <p class="draw-result" id="drawResult" aria-live="polite">A・C群では、条件を満たした苦手音程があると、次のお題に選ばれる確率が上がります。</p>
-            <button class="draw-button" id="drawQuestion" type="button">次のお題の選ばれ方を見る</button>
-          </div>
-          <div class="factor-grid">
-            <article class="factor"><div class="factor-icon" aria-hidden="true">◉</div><h3>共通のお題で比較</h3><p>デモでは同じ基準音とお題を使い、群の支援の差を見せます。</p></article>
-            <article class="factor"><div class="factor-icon" aria-hidden="true">↗</div><h3>実験では成績を比較</h3><p>事前・事後テストと練習中の記録から、変化を調べます。</p></article>
-          </div>
-        </section>
+    </section>
+    <p class="below">本番の練習サイトと同じ暗色・五線譜・鍵盤の構成を使った説明用画面です。下のA〜Dを選ぶと、群の条件だけが切り替わります。練習問題と苦手音の表示はデモ用の例です。</p>
+  </main>
+  <nav class="bottom-group" aria-label="デモする群を選ぶ">
+    <div class="bottom-inner">
+      <p class="group-caption">体験する群を選択</p>
+      <div class="groups" role="group" aria-label="A〜D群">
+        <button class="group-button" type="button" data-group="A" aria-pressed="true">A群</button>
+        <button class="group-button" type="button" data-group="B" aria-pressed="false">B群</button>
+        <button class="group-button" type="button" data-group="C" aria-pressed="false">C群</button>
+        <button class="group-button" type="button" data-group="D" aria-pressed="false">D群</button>
       </div>
     </div>
-
-    <p class="footer-note">このページは研究室での説明用です。苦手音の表示・抽選は架空例で、参加者のデータや本番の出題履歴を読み込みません。研究参加者への配布には使わないでください。</p>
-  </main>
-
-  <script src="../group-settings.js?v=teacher-demo-v1"></script>
+  </nav>
+  <script src="../group-settings.js?v=teacher-demo-v2"></script>
   <script>
     (() => {
       const config = window.PITCH_STUDY_CONFIG;
-      const groups = config.groups;
-      const semitoneNames = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
-      const slider = document.querySelector("#pitchSlider");
-      const currentNote = document.querySelector("#currentNote");
-      const toneState = document.querySelector("#toneState");
-      const soundBadge = document.querySelector("#soundBadge");
-      const feedbackBadge = document.querySelector("#feedbackBadge");
-      const groupSummary = document.querySelector("#groupSummary");
-      const sliderHelp = document.querySelector("#sliderHelp");
-      const drawResult = document.querySelector("#drawResult");
-      let activeGroup = "A";
-      let audioContext = null;
-      let oscillator = null;
-      let gainNode = null;
-      const weakIntervals = [-3, 7, 4];
-      const generalIntervals = [-12, -9, -7, -5, -4, -2, -1, 1, 2, 3, 5, 9, 12];
-
-      function midiName(midi) {
-        const rounded = Math.round(midi);
-        const pitchClass = ((rounded % 12) + 12) % 12;
-        return `${semitoneNames[pitchClass]}${Math.floor(rounded / 12) - 1}`;
-      }
-      function midiFromOffset(offset) { return 60 + Number(offset); }
-      function frequencyFromMidi(midi) { return 440 * 2 ** ((midi - 69) / 12); }
+      const slider = document.querySelector("#slider");
+      const readout = document.querySelector("#readout");
+      const staffNote = document.querySelector("#staffNote");
+      const staffName = document.querySelector("#staffName");
+      const piano = document.querySelector("#piano");
+      const status = document.querySelector("#status");
+      const semitones = ["ド","ド♯","レ","レ♯","ミ","ファ","ファ♯","ソ","ソ♯","ラ","ラ♯","シ"];
+      const blackKeys = new Set([1,3,6,8,10]);
+      let group = "A", audio = null, oscillator = null, gain = null, started = false;
+      function noteName(midi) { const n=Math.round(midi), pc=((n%12)+12)%12; return `${semitones[pc]}${Math.floor(n/12)-1}`; }
+      function freq(midi) { return 440*2**((midi-69)/12); }
+      for (let i=0;i<25;i++) { const offset=12-i, pc=((60+offset)%12+12)%12; const key=document.createElement("div"); key.className=`key${blackKeys.has(pc)?" black":""}`; key.dataset.offset=offset; key.style.top=`${i*4}%`; piano.append(key); }
       function ensureAudio() {
-        if (!audioContext) {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (!AudioContextClass) return false;
-          audioContext = new AudioContextClass();
-          oscillator = audioContext.createOscillator();
-          gainNode = audioContext.createGain();
-          oscillator.type = "triangle";
-          gainNode.gain.value = 0;
-          oscillator.connect(gainNode).connect(audioContext.destination);
-          oscillator.start();
-        }
-        audioContext.resume();
-        return true;
+        if (!audio) { const C=window.AudioContext||window.webkitAudioContext; if(!C) return false; audio=new C(); oscillator=audio.createOscillator(); gain=audio.createGain(); oscillator.type="triangle"; gain.gain.value=0; oscillator.connect(gain).connect(audio.destination); oscillator.start(); }
+        audio.resume(); return true;
       }
-      function setTone(on) {
-        if (!groups[activeGroup].sliderSound) return;
-        if (!ensureAudio()) return;
-        const now = audioContext.currentTime;
-        gainNode.gain.cancelScheduledValues(now);
-        gainNode.gain.setTargetAtTime(on ? 0.11 : 0, now, 0.025);
-        if (on) updateTone();
+      function setLevel(value) { if(!gain||!audio)return; gain.gain.cancelScheduledValues(audio.currentTime); gain.gain.setTargetAtTime(value,audio.currentTime,.025); }
+      function updatePitch() {
+        const offset=Number(slider.value), midi=60+offset, name=noteName(midi), y=212-offset*9;
+        readout.textContent=name; staffName.textContent=name; staffNote.setAttribute("cy",String(y));
+        document.querySelectorAll(".key").forEach(k=>k.classList.toggle("active", Number(k.dataset.offset)===Math.round(offset)));
+        if(oscillator && config.groups[group].sliderSound) oscillator.frequency.setTargetAtTime(freq(midi),audio.currentTime,.018);
       }
-      function updateTone() {
-        const offset = Number(slider.value);
-        const midi = 60 + offset;
-        currentNote.textContent = midiName(midi);
-        if (oscillator && groups[activeGroup].sliderSound) {
-          oscillator.frequency.setTargetAtTime(frequencyFromMidi(midi), audioContext.currentTime, 0.018);
-        }
+      function updateGroup(next) {
+        group=next; const setting=config.groups[group];
+        document.querySelectorAll(".group-button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.group===group)));
+        document.querySelector("#groupTitle").textContent=`${group}群の体験`;
+        const sound=document.querySelector("#sliderSound"), weak=document.querySelector("#weakSupport");
+        sound.textContent=setting.sliderSound?"あり":"なし"; sound.classList.toggle("on",setting.sliderSound);
+        weak.textContent=setting.feedback?"あり":"なし"; weak.classList.toggle("on",setting.feedback);
+        if(!setting.sliderSound) setLevel(0); else if(started) setLevel(.08);
+        updatePitch();
       }
-      function stopTone() {
-        if (gainNode && audioContext) {
-          gainNode.gain.cancelScheduledValues(audioContext.currentTime);
-          gainNode.gain.setTargetAtTime(0, audioContext.currentTime, 0.025);
-        }
-      }
-      function badge(node, enabled) {
-        node.textContent = enabled ? "あり" : "なし";
-        node.classList.toggle("on", enabled);
-        node.classList.toggle("off", !enabled);
-      }
-      function updateGroup(group) {
-        activeGroup = group;
-        document.querySelectorAll(".group-button").forEach((button) => {
-          button.setAttribute("aria-pressed", String(button.dataset.group === group));
-        });
-        const setting = groups[group];
-        badge(soundBadge, setting.sliderSound);
-        badge(feedbackBadge, setting.feedback);
-        const descriptions = {
-          A: "A群はスライダー音と、苦手音優先・音程別振り返りを組み合わせた条件です。",
-          B: "B群はスライダー操作中に音が鳴り、苦手音優先・音程別振り返りはありません。",
-          C: "C群はスライダー操作中の音はなく、苦手音優先・音程別振り返りがあります。",
-          D: "D群はスライダー操作中の音と、苦手音優先・音程別振り返りの両方がありません。",
-        };
-        groupSummary.textContent = descriptions[group];
-        toneState.textContent = setting.sliderSound ? "動かすと音が鳴ります" : "操作中の音はありません";
-        toneState.classList.toggle("active", setting.sliderSound);
-        sliderHelp.textContent = setting.sliderSound
-          ? "この群では、スライダー操作中の音高が連続して変わります。"
-          : "この群では、画面上の位置は変わりますが、スライダー操作中の音は鳴りません。";
-        stopTone();
-        updateTone();
-        drawResult.textContent = setting.feedback
-          ? "A・C群では、苦手音程が候補にあると約70%の確率で苦手候補から選びます（架空例）。"
-          : "B・D群では、苦手音程を優先せず、通常候補から選びます（架空例）。";
-      }
-
-      document.querySelectorAll(".group-button").forEach((button) => {
-        button.addEventListener("click", () => updateGroup(button.dataset.group));
+      slider.addEventListener("pointerdown",()=>{ if(config.groups[group].sliderSound&&ensureAudio()) setLevel(.08); });
+      slider.addEventListener("input",updatePitch);
+      ["pointerup","pointercancel","blur"].forEach(e=>slider.addEventListener(e,()=>setLevel(0)));
+      document.querySelectorAll(".group-button").forEach(b=>b.addEventListener("click",()=>updateGroup(b.dataset.group)));
+      document.querySelector("#replay").addEventListener("click",()=>{
+        if(!ensureAudio()) return; const now=audio.currentTime, osc=audio.createOscillator(), g=audio.createGain();
+        osc.type="triangle"; g.gain.setValueAtTime(0,now); g.gain.linearRampToValueAtTime(.1,now+.04); g.gain.setValueAtTime(.1,now+.45); g.gain.linearRampToValueAtTime(0,now+.52);
+        osc.frequency.setValueAtTime(freq(60),now); osc.frequency.setValueAtTime(freq(64),now+.65); g.gain.setValueAtTime(0,now+.65); g.gain.linearRampToValueAtTime(.1,now+.69); g.gain.setValueAtTime(.1,now+1.1); g.gain.linearRampToValueAtTime(0,now+1.17); osc.connect(g).connect(audio.destination); osc.start(now); osc.stop(now+1.2);
       });
-      slider.addEventListener("pointerdown", () => setTone(true));
-      slider.addEventListener("pointerup", stopTone);
-      slider.addEventListener("pointercancel", stopTone);
-      slider.addEventListener("blur", stopTone);
-      slider.addEventListener("input", updateTone);
-      document.querySelector("#playExample").addEventListener("click", async () => {
-        if (!ensureAudio()) return;
-        const now = audioContext.currentTime;
-        const osc = audioContext.createOscillator();
-        const gain = audioContext.createGain();
-        osc.type = "triangle";
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.12, now + 0.04);
-        gain.gain.setValueAtTime(0.12, now + 0.62);
-        gain.gain.linearRampToValueAtTime(0, now + 0.72);
-        osc.frequency.setValueAtTime(frequencyFromMidi(60), now);
-        osc.frequency.setValueAtTime(frequencyFromMidi(64), now + 0.84);
-        gain.gain.setValueAtTime(0, now + 1.46);
-        gain.gain.linearRampToValueAtTime(0.12, now + 1.5);
-        gain.gain.setValueAtTime(0.12, now + 2.08);
-        gain.gain.linearRampToValueAtTime(0, now + 2.18);
-        osc.connect(gain).connect(audioContext.destination);
-        osc.start(now);
-        osc.stop(now + 2.2);
+      document.querySelector("#start").addEventListener("click",()=>{
+        if(started){ started=false; status.textContent="スタートを押してください"; document.querySelector("#start").textContent="スタート"; slider.value="0"; updatePitch(); return; }
+        started=true; status.textContent="お題の音に合わせて、画面を上下に動かしてください"; document.querySelector("#start").textContent="最初に戻す"; slider.value="0"; updatePitch();
       });
-      document.querySelector("#drawQuestion").addEventListener("click", () => {
-        const setting = groups[activeGroup];
-        const useWeak = setting.feedback && Math.random() < config.adaptive.weakNoteChance;
-        const interval = useWeak
-          ? weakIntervals[Math.floor(Math.random() * weakIntervals.length)]
-          : generalIntervals[Math.floor(Math.random() * generalIntervals.length)];
-        const name = interval < 0 ? "下" : "上";
-        const label = Math.abs(interval) === 3 ? "短3度" : Math.abs(interval) === 4 ? "長3度" : Math.abs(interval) === 7 ? "完全5度" : `${Math.abs(interval)}半音`;
-        if (useWeak) {
-          drawResult.innerHTML = `<strong>苦手候補から選択：</strong>${label} ${name}（架空の練習履歴に基づく表示）`;
-        } else {
-          drawResult.innerHTML = `<strong>通常候補から選択：</strong>${label} ${name}（デモ抽選）`;
-        }
-      });
-      updateGroup("A");
+      updatePitch(); updateGroup("A");
     })();
   </script>
 </body>

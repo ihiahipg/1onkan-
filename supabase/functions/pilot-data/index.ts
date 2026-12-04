@@ -74,14 +74,21 @@ function parseBaseline(value: unknown): { fields: Record<string, unknown>; answe
   };
   const quiz = b.knowledgeQuiz as Record<string, unknown> | undefined;
   const answerKey: Record<string, string> = { q1: "perfect_fourth", q2: "minor_third", q3: "perfect_fifth", q4: "major_third", q5: "major_sixth" };
-  const answerOptions: Record<string, string[]> = {
+  const revisedQuiz = b.surveyVersion === "classroom-baseline-v7";
+  const answerOptions: Record<string, string[]> = revisedQuiz ? {
+    q1: ["major_third", "perfect_fourth", "augmented_fourth_diminished_fifth", "perfect_fifth", "dont_know"],
+    q2: ["major_third", "augmented_second", "perfect_fourth", "minor_third", "dont_know"],
+    q3: ["perfect_fifth", "perfect_fourth", "augmented_fourth_diminished_fifth", "minor_sixth", "dont_know"],
+    q4: ["perfect_fourth", "minor_third", "major_third", "major_second", "dont_know"],
+    q5: ["perfect_fifth", "minor_sixth", "minor_seventh", "major_sixth", "dont_know"],
+  } : {
     q1: ["perfect_fourth", "major_third", "perfect_fifth", "minor_sixth", "dont_know"],
     q2: ["minor_third", "major_third", "perfect_fourth", "minor_second", "dont_know"],
     q3: ["perfect_fifth", "perfect_fourth", "major_sixth", "minor_seventh", "dont_know"],
     q4: ["major_third", "minor_third", "perfect_fourth", "major_second", "dont_know"],
     q5: ["major_sixth", "minor_sixth", "perfect_fifth", "major_seventh", "dont_know"],
   };
-  const currentSurvey = b.surveyVersion === "classroom-baseline-v6";
+  const currentSurvey = b.surveyVersion === "classroom-baseline-v6" || revisedQuiz;
   const legacySurvey = b.surveyVersion === "classroom-baseline-v5";
   if (!durations.includes(String(b.musicExperienceDuration)) ||
       !Object.hasOwn(familyControls, String(b.primaryInstrument)) ||
@@ -110,7 +117,7 @@ function parseBaseline(value: unknown): { fields: Record<string, unknown>; answe
       question_code: ({ q1: "q1_do_fa_interval", q2: "q2_do_mib_interval", q3: "q3_do_sol_interval", q4: "q4_do_mi_interval", q5: "q5_do_la_interval" } as Record<string, string>)[key],
       selected_option: quiz[key],
       is_correct: quiz[key] === correctOption,
-      quiz_version: "interval-knowledge-v3-5q",
+      quiz_version: revisedQuiz ? "interval-knowledge-v4-5q" : "interval-knowledge-v3-5q",
     })),
   };
 }

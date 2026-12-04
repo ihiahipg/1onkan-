@@ -58,4 +58,11 @@ left join lateral (
   from public.participant_knowledge_answers_v3 k
   where k.participant_id = p.id
 ) q on true
+where not exists (
+  select 1
+  from public.randomization_assignments test_assignment
+  join public.randomization_runs test_run on test_run.id = test_assignment.run_id
+  where test_assignment.participant_id = p.id
+    and test_run.algorithm_version like 'TEST_ONLY_DO_NOT_ANALYZE%'
+)
 order by p.id, s.mode, s.session_number, t.question_number;

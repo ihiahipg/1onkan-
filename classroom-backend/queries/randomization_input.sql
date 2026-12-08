@@ -1,7 +1,6 @@
--- Export this only after both baseline pretest sets are complete for all participants.
--- Requires 10 answered trials in each of pretest_1 and pretest_2; incomplete cases
--- are surfaced for follow-up instead of silently randomized with missing baselines.
-with per_pretest as (
+-- Export after the one 16-item baseline pretest.
+-- Requires all 16 non-skipped trials from assessment16-v1 for each candidate.
+with baseline_pretest as (
   select
     s.participant_id,
     s.session_number,
@@ -10,16 +9,18 @@ with per_pretest as (
     avg(t.absolute_error_semitones) filter (where not t.skipped) as mean_absolute_error
   from public.study_sessions s
   left join public.study_trials t on t.session_id = s.id
-  where s.mode = 'pretest' and s.session_number in (1, 2) and s.completed_at is not null
+  where s.mode = 'pretest'
+    and s.assessment_preset_version = 'assessment16-v1'
+    and s.completed_at is not null
   group by s.participant_id, s.session_number
 ), complete_baselines as (
   select
     participant_id,
     avg(mean_absolute_error) as baseline_mean_absolute_error
-  from per_pretest
+  from baseline_pretest
   group by participant_id
-  having count(*) = 2
-    and bool_and(trial_rows = 10 and answered_rows = 10)
+  having count(*) = 1
+    and bool_and(trial_rows = 16 and answered_rows = 16)
 )
 select
   p.id as participant_id,

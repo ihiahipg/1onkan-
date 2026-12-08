@@ -1,6 +1,7 @@
 -- De-identified trial-level analysis export. Never includes raw participant codes.
 select
   p.id as participant_id,
+  p.assessment_sequence,
   b.music_experience_duration,
   b.music_experience_band,
   b.primary_instrument_family,
@@ -19,11 +20,14 @@ select
   s.mode,
   s.session_number,
   s.assessment_wave,
+  s.assessment_form,
+  s.assessment_preset_version,
   s.headphone_type,
   s.app_version,
   s.started_at,
   s.completed_at,
   t.question_number,
+  t.item_code,
   t.reference_midi,
   t.target_midi,
   t.target_interval_semitones,

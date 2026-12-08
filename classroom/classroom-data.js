@@ -265,15 +265,22 @@
       const pendingCount = await flushOutbox(code);
       if (pendingCount > 0) {
         queueFinish(sessionId);
-        setStatus(`未送信の回答が${pendingCount}件あります。通信が戻ったら「未送信データを再送」を押してください。全10問が届くまで完了扱いにしません。`, true);
+        setStatus(`未送信の回答が${pendingCount}件あります。通信が戻ったら「未送信データを再送」を押してください。全問が届くまで完了扱いにしません。`, true);
         return;
       }
       await post({ action: "finish_session", participantCode: code, sessionId });
       writeFinishOutbox(readFinishOutbox().filter((id) => id !== sessionId));
-      setStatus("全10問のデータを送信しました。");
+      setStatus("回答データを送信しました。");
     } catch (error) {
-      queueFinish(sessionId);
-      setStatus("回答は端末に残っています。通信が戻ったら「未送信データを再送」を押してください。", true);
+      const reason = error.serverResult?.error;
+      if (reason === "assessment_requires_answers") {
+        setStatus("スキップした問題があるため、このテストは完了扱いになっていません。もう一度開始して全問に回答してください。", true);
+      } else if (reason === "pretest_limit_reached" || reason === "posttest_already_submitted") {
+        setStatus("このテストは別の画面ですでに完了しています。先生へ知らせてください。", true);
+      } else {
+        queueFinish(sessionId);
+        setStatus("回答は端末に残っています。通信が戻ったら「未送信データを再送」を押してください。", true);
+      }
     }
   }
 

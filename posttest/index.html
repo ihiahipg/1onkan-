@@ -361,8 +361,8 @@ h1 {
       <p class="note">音の高さは周波数の対数スケールに基づいています</p>
     </main>
 
-    <script src="../pilot-data-config.js?v=interval-quiz-v2"></script>
-    <script src="../pilot-data.js?v=weak-priority-v1"></script>
+    <script src="../pilot-data-config.js?v=assessment16-v1"></script>
+    <script src="../pilot-data.js?v=assessment16-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
 const PITCH_CLASS_NAMES = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
@@ -379,7 +379,7 @@ const STAFF_CENTER_Y = 230;
 const STAFF_SPACE = 24;
 const TREBLE_STAFF_LINE_MIDIS = [77, 74, 71, 67, 64];
 const SNAP_CENTS = 32;
-const TOTAL_QUESTIONS = 10;
+const TOTAL_QUESTIONS = ["pretest", "posttest"].includes(document.documentElement.dataset.mode) ? 16 : 10;
 const GROUP_CONFIG = {
   A: { feedback: true, sliderSound: true, snapCue: true, testMode: false },
   B: { feedback: false, sliderSound: true, snapCue: true, testMode: false },
@@ -390,13 +390,28 @@ const GROUP_CONFIG = {
 };
 const GROUP = (document.documentElement.dataset.group || "A").toUpperCase();
 const STUDY_MODE = document.documentElement.dataset.mode || "training";
-const PILOT_APP_VERSION = window.PILOT_DATA_CONFIG?.appVersion || "pilot-v1";
+const PILOT_APP_VERSION = window.PILOT_DATA_CONFIG?.appVersion || "pilot-v9-assessment16";
 const EXPERIMENT = GROUP_CONFIG[GROUP] || GROUP_CONFIG.A;
 const HISTORY_STORAGE_KEY = `pitchTrainerRelativeHistoryV1-${GROUP}`;
 const ADAPTIVE_MIN_TOTAL = 20;
 const ADAPTIVE_MIN_PER_NOTE = 3;
 const WEAK_NOTE_CHANCE = 0.7;
 const RELATIVE_OFFSETS = Array.from({ length: 25 }, (_, index) => index - 12);
+const ASSESSMENT_PRESET_VERSION = "assessment16-v1";
+const ASSESSMENT_FORMS = {
+  A: [["A01",60,61],["A02",67,66],["A03",60,62],["A04",64,62],["A05",62,65],["A06",67,64],["A07",64,68],["A08",69,65],["A09",62,67],["A10",67,62],["A11",60,67],["A12",72,65],["A13",62,70],["A14",69,61],["A15",60,69],["A16",71,62]],
+  B: [["B01",62,63],["B02",64,63],["B03",62,64],["B04",62,60],["B05",64,67],["B06",65,62],["B07",62,66],["B08",71,67],["B09",64,69],["B10",65,60],["B11",62,69],["B12",71,64],["B13",60,68],["B14",71,63],["B15",62,71],["B16",69,60]],
+};
+const ASSESSMENT_TOTAL = 16;
+function shuffledAssessmentItems(form) {
+  const items = (ASSESSMENT_FORMS[form] || []).map(([code, referenceMidi, targetMidi]) => ({ code, referenceMidi, targetMidi }));
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [items[index], items[other]] = [items[other], items[index]];
+  }
+  return items;
+}
+
 let F_MIN = REFERENCE_FREQUENCIES[6] / 2;
 let F_MAX = REFERENCE_FREQUENCIES[6] * 2;
 
@@ -447,6 +462,11 @@ const activeShotOscillators = new Set(); let currentReferenceNote = null; let pr
   recordedThisRound: false,
   sessionId: null,
   studyCode: "",
+  assessmentForm: null,
+  assessmentPresetVersion: null,
+  assessmentItems: [],
+  currentAssessmentItem: null,
+  pendingSaves: [],
   referenceCrossings: 0,
   lastReferenceSide: 0,
   movementTrace: [],
@@ -839,25 +859,36 @@ function startQuestion() {
   state.sliderReplayRestoreTimer = null;
   el.replayTargetButton.disabled = false;
   const audio = getAudio();
-  const pool = getActiveNotes();
   state.promptTimers.forEach((timer) => window.clearTimeout(timer));
   state.promptTimers = []; for (const shot of activeShotOscillators) { try { shot.stop(); } catch {} } activeShotOscillators.clear();
-  const referenceNote = currentReferenceNote;
-  let choices = pool.filter((item) =>
-    item.name !== state.previousTargetName && item.semitones !== 0
-  );
-  if (choices.length === 0) {
-    choices = pool.filter((item) => item.semitones !== 0);
+  let pool = getActiveNotes();
+  let note;
+  if (EXPERIMENT.testMode) {
+    const item = state.assessmentItems[state.questionNumber - 1];
+    if (!item) return;
+    currentReferenceNote = { freq: 440 * 2 ** ((item.referenceMidi - 69) / 12) };
+    state.pitchNotes = makeRelativeNotes(currentReferenceNote.freq);
+    F_MIN = currentReferenceNote.freq / 2;
+    F_MAX = currentReferenceNote.freq * 2;
+    pool = getActiveNotes();
+    const semitones = item.targetMidi - item.referenceMidi;
+    note = pool.find((candidate) => candidate.semitones === semitones);
+    if (!note) return;
+    note = { ...note, itemCode: item.code };
+    state.currentAssessmentItem = item;
+    state.weakPrioritySelected = null;
+  } else {
+    const choices = pool.filter((item) => item.name !== state.previousTargetName && item.semitones !== 0);
+    const fallbackChoices = choices.length ? choices : pool.filter((item) => item.semitones !== 0);
+    const weakNotes = state.adaptiveEnabled ? getWeakNotes(pool).filter((item) => item.semitones !== 0) : [];
+    const weakChoices = weakNotes.filter((item) => item.name !== state.previousTargetName);
+    const shouldFocus = weakChoices.length > 0 && Math.random() < WEAK_NOTE_CHANCE;
+    note = shouldFocus ? randomItem(weakChoices) : randomItem(fallbackChoices.length ? fallbackChoices : pool);
+    state.weakPrioritySelected = shouldFocus;
+    state.previousTargetName = note.name;
+    state.currentAssessmentItem = null;
   }
-  const weakNotes = state.adaptiveEnabled
-    ? getWeakNotes(pool).filter((item) => item.semitones !== 0)
-    : [];
-  const weakChoices = weakNotes.filter((item) => item.name !== state.previousTargetName);
-  const shouldFocus = weakChoices.length > 0 && Math.random() < WEAK_NOTE_CHANCE;
-  const note = shouldFocus ? randomItem(weakChoices) : randomItem(choices.length > 0 ? choices : pool);
-  state.weakPrioritySelected = shouldFocus;
-  state.previousTargetName = note.name;
-  void 0;
+  const referenceNote = currentReferenceNote;
 
   state.phase = "playing";
   state.targetNote = note;
@@ -961,11 +992,12 @@ function recordQuestion(correct, skipped = false) {
   if (state.sessionId && state.studyCode) {
     const referenceMidi = frequencyToMidi(currentReferenceNote.freq);
     const targetMidi = frequencyToMidi(state.targetNote.freq);
-    window.PilotStudyData.submitTrial({
+    const saveRequest = window.PilotStudyData.submitTrial({
       code: state.studyCode,
       sessionId: state.sessionId,
       questionNumber: state.questionNumber,
       trial: {
+        itemCode: state.currentAssessmentItem?.code || null,
         referenceMidi: Number(referenceMidi.toFixed(3)),
         targetMidi: Number(targetMidi.toFixed(3)),
         answerMidi: Number(frequencyToMidi(state.noteFreq).toFixed(3)),
@@ -982,6 +1014,10 @@ function recordQuestion(correct, skipped = false) {
         weakPrioritySelected: state.weakPrioritySelected,
         movementTrace: state.movementTrace,
       },
+    });
+    state.pendingSaves.push(saveRequest);
+    void saveRequest.finally(() => {
+      state.pendingSaves = state.pendingSaves.filter((pending) => pending !== saveRequest);
     });
   }
 }
@@ -1014,7 +1050,8 @@ function setIncorrect() {
 
 function finishGame() {
   if (state.sessionId && state.studyCode) {
-    window.PilotStudyData.finishSession({ code: state.studyCode, sessionId: state.sessionId });
+    const pending = state.pendingSaves.slice();
+    void Promise.all(pending).then(() => window.PilotStudyData.finishSession({ code: state.studyCode, sessionId: state.sessionId }));
   }
   state.phase = "complete";
   endRound();
@@ -1073,6 +1110,13 @@ function startGame() {
     }
     state.sessionId = session.sessionId;
     state.studyCode = code;
+    if (EXPERIMENT.testMode) {
+      if (!session.assessmentForm || session.assessmentPresetVersion !== ASSESSMENT_PRESET_VERSION) {
+        throw new Error("事前・事後テストの問題セットを確認できません。通信設定を先生に確認してください。");
+      }
+      state.assessmentForm = session.assessmentForm;
+      state.assessmentPresetVersion = session.assessmentPresetVersion;
+    }
     const normalizedCode = code.toUpperCase().replace(/[\s-]/g, "");
     const codeDigest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalizedCode));
     const localCodeHash = Array.from(new Uint8Array(codeDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -1086,18 +1130,22 @@ function startGame() {
   }).catch((error) => {
     const serverAssigned = error.serverResult?.assignedGroup;
     const invalidCode = error.serverResult?.error === "invalid_participant_code";
+    const serverError = error.serverResult?.error || error.message;
     if (invalidCode) {
       window.PilotStudyData.clearSavedParticipantCode();
       if (el.participantCode) el.participantCode.value = "";
       window.PilotStudyData.showCodeFallback();
     }
-    const message = serverAssigned
+    let message = serverAssigned
       ? `この参加コードは${serverAssigned}群です。${serverAssigned.toLowerCase()}群のURLを開いてください。`
       : (invalidCode
         ? "参加コードを確認できませんでした。新しい参加コードを入力してください。"
         : (error.message === "music_experience_required"
         ? "音楽経験を選択してください。"
         : (error.message || "セッションを開始できませんでした。先生へ知らせてください。")));
+    if (serverError === "pretest_limit_reached") message = "事前テストは完了済みです。最初に完了した記録を使います。";
+    if (serverError === "pretest_required") message = "先に事前テストを最後まで完了してください。";
+    if (serverError === "posttest_already_submitted") message = "事後テストはすでに完了しています。";
     window.PilotStudyData.setStatus(message, true);
     el.statusText.textContent = message;
   }).finally(() => {
@@ -1110,12 +1158,21 @@ function startGameNow() {
   state.correctCount = 0;
   state.questionNumber = 0;
   state.previousTargetName = null;
-  const referenceOptions = REFERENCE_FREQUENCIES.filter((freq) => freq !== previousReferenceFreq);
-  currentReferenceNote = { freq: randomItem(referenceOptions.length ? referenceOptions : REFERENCE_FREQUENCIES) };
-  previousReferenceFreq = currentReferenceNote.freq;
-  state.pitchNotes = makeRelativeNotes(currentReferenceNote.freq);
-  F_MIN = currentReferenceNote.freq / 2;
-  F_MAX = currentReferenceNote.freq * 2;
+  if (EXPERIMENT.testMode) {
+    state.assessmentItems = shuffledAssessmentItems(state.assessmentForm);
+    if (state.assessmentItems.length !== ASSESSMENT_TOTAL) {
+      window.PilotStudyData.setStatus("問題セットが正しく読み込めません。先生に知らせてください。", true);
+      return;
+    }
+    state.currentAssessmentItem = null;
+  } else {
+    const referenceOptions = REFERENCE_FREQUENCIES.filter((freq) => freq !== previousReferenceFreq);
+    currentReferenceNote = { freq: randomItem(referenceOptions.length ? referenceOptions : REFERENCE_FREQUENCIES) };
+    previousReferenceFreq = currentReferenceNote.freq;
+    state.pitchNotes = makeRelativeNotes(currentReferenceNote.freq);
+    F_MIN = currentReferenceNote.freq / 2;
+    F_MAX = currentReferenceNote.freq * 2;
+  }
   nextQuestion();
 }
 
@@ -1258,7 +1315,7 @@ function renderGuides() {
   });
   addText(el.score, {
     x: pianoX, y: 18, "font-size": 9, fill: "#a6d9c3",
-  }, `鍵盤  ${frequencyToNoteName(state.noteFreq)}`);
+  }, EXPERIMENT.testMode ? "鍵盤" : `鍵盤  ${frequencyToNoteName(state.noteFreq)}`);
 }
 
 function renderUserNote() {
@@ -1290,7 +1347,7 @@ function renderUserNote() {
     fill: noteColor, stroke: "#17221e", "stroke-width": 1,
   }));
 
-  if (currentReferenceNote && (
+  if (!EXPERIMENT.testMode && currentReferenceNote && (
     (state.phase === "playing" && state.promptPhase === "adjust") || state.phase === "incorrect"
   )) {
     addText(group, {
@@ -1332,7 +1389,7 @@ function render() {
   } else if (state.phase === "playing") {
     const referenceName = currentReferenceNote ? frequencyToNoteName(currentReferenceNote.freq) : "";
     const instruction = state.promptPhase === "reference"
-      ? `基準音を聴いてください（${referenceName}）`
+      ? (EXPERIMENT.testMode ? "基準音を聴いてください" : `基準音を聴いてください（${referenceName}）`)
       : state.promptPhase === "target"
         ? "続けてお題の音を聴いてください"
         : "基準音とお題の音を頼りに高さを合わせてください";
@@ -1353,7 +1410,7 @@ function render() {
     el.mainButton.textContent = state.questionNumber === TOTAL_QUESTIONS ? "結果を見る" : "次の問題";
     el.mainButton.classList.add("button-primary");
   } else {
-    el.statusText.textContent = `10問終了！　${state.correctCount}問正解`;
+    el.statusText.textContent = `${TOTAL_QUESTIONS}問終了！　${state.correctCount}問正解`;
     el.mainButton.textContent = "もう一度遊ぶ";
     el.mainButton.classList.add("button-primary");
   }

@@ -91,7 +91,7 @@ def main() -> None:
         f"  ('{pid}', '{run_id}', {experience}, {performance}, '{group}')"
         for pid, experience, performance, group in assigned
     )
-    strata_definition = "experience_band: <1y/1-<3y/3+y; performance_tertile: rank thirds of mean MAE across 2 complete 10-item pretests; balanced randomized within each of 9 strata"
+    strata_definition = "experience_band: <1y/1-<3y/3+y; performance_tertile: rank thirds of mean MAE across one complete 16-item assessment16-v1 pretest; balanced randomized within each of 9 strata"
     sql = f"""begin;
 insert into public.randomization_runs (id, algorithm_version, random_seed, strata_definition, eligible_count)
 values ('{run_id}', 'balanced-strata-v1', {sql_quote(seed)}, {sql_quote(strata_definition)}, {len(assigned)});

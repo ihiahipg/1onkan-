@@ -12,6 +12,12 @@ const headersFor = (origin: string | null): Record<string, string> => ({
   "Vary": "Origin",
 });
 
+const ASSESSMENT_PRESET_VERSION = "assessment16-v1";
+const ASSESSMENT_ITEMS: Record<string, Array<[string, number, number]>> = {
+  A: [["A01",60,61],["A02",67,66],["A03",60,62],["A04",64,62],["A05",62,65],["A06",67,64],["A07",64,68],["A08",69,65],["A09",62,67],["A10",67,62],["A11",60,67],["A12",72,65],["A13",62,70],["A14",69,61],["A15",60,69],["A16",71,62]],
+  B: [["B01",62,63],["B02",64,63],["B03",62,64],["B04",62,60],["B05",64,67],["B06",65,62],["B07",62,66],["B08",71,67],["B09",64,69],["B10",65,60],["B11",62,69],["B12",71,64],["B13",60,68],["B14",71,63],["B15",62,71],["B16",69,60]],
+};
+
 function json(body: unknown, status: number, cors: HeadersInit) {
   return new Response(JSON.stringify(body), {
     status,
@@ -140,13 +146,13 @@ Deno.serve(async (request) => {
     if (!code || peppers.length === 0) return json({ error: "invalid_participant_code" }, 401, cors);
 
     const admin = getAdminClient();
-    let participant: { id: string; assigned_group: string } | null = null;
+    let participant: { id: string; assigned_group: string; assessment_sequence: string } | null = null;
     let lookupFailed = false;
     for (const pepper of peppers) {
       const codeHash = await hmacCode(code, pepper);
       const result = await admin
         .from("pilot_participants")
-        .select("id, assigned_group")
+        .select("id, assigned_group, assessment_sequence")
         .eq("code_hash", codeHash)
         .eq("active", true)
         .maybeSingle();
@@ -174,6 +180,36 @@ Deno.serve(async (request) => {
       }
       if (mode === "training" && pageGroup !== participant.assigned_group) {
         return json({ error: "wrong_group_url", assignedGroup: participant.assigned_group }, 403, cors);
+      }
+
+      const { data: sameSession, error: sameSessionError } = await admin.from("study_sessions")
+        .select("id, session_number, assessment_wave, assessment_form, assessment_preset_version")
+        .eq("id", sessionId).eq("participant_id", participant.id).eq("mode", mode).maybeSingle();
+      if (sameSessionError) return json({ error: "session_lookup_failed" }, 500, cors);
+      if (sameSession) {
+        return json({ sessionId: sameSession.id, assignedGroup: participant.assigned_group,
+          sessionNumber: sameSession.session_number, assessmentWave: sameSession.assessment_wave,
+          assessmentForm: sameSession.assessment_form,
+          assessmentPresetVersion: sameSession.assessment_preset_version,
+        }, 200, cors);
+      }
+      if (mode === "pretest" || mode === "posttest") {
+        if (mode === "posttest") {
+          const { count: completedPretests, error: pretestError } = await admin.from("study_sessions")
+            .select("id", { count: "exact", head: true })
+            .eq("participant_id", participant.id).eq("mode", "pretest")
+            .eq("assessment_preset_version", ASSESSMENT_PRESET_VERSION).not("completed_at", "is", null);
+          if (pretestError) return json({ error: "assessment_lookup_failed" }, 500, cors);
+          if (!completedPretests) return json({ error: "pretest_required" }, 403, cors);
+        }
+        const { count: completedCount, error: completedError } = await admin.from("study_sessions")
+          .select("id", { count: "exact", head: true })
+          .eq("participant_id", participant.id).eq("mode", mode)
+          .eq("assessment_preset_version", ASSESSMENT_PRESET_VERSION).not("completed_at", "is", null);
+        if (completedError) return json({ error: "assessment_lookup_failed" }, 500, cors);
+        if ((completedCount || 0) >= 1) {
+          return json({ error: mode === "pretest" ? "pretest_limit_reached" : "posttest_already_submitted" }, 409, cors);
+        }
       }
 
       const { data: storedBaselineV3, error: baselineV3ReadError } = await admin
@@ -227,6 +263,9 @@ Deno.serve(async (request) => {
       if (sessionOrderError) return json({ error: "session_order_failed" }, 500, cors);
       const sessionNumber = Number(previousSessions?.[0]?.session_number || 0) + 1;
       const assessmentWave = `${mode}_${sessionNumber}`;
+      const firstForm = participant.assessment_sequence === "B_A" ? "B" : "A";
+      const assessmentForm = mode === "pretest" ? firstForm
+        : mode === "posttest" ? (firstForm === "A" ? "B" : "A") : null;
 
       const { error: insertError } = await admin.from("study_sessions").insert({
         id: sessionId,
@@ -236,6 +275,8 @@ Deno.serve(async (request) => {
         app_version: appVersion,
         session_number: sessionNumber,
         assessment_wave: assessmentWave,
+        assessment_form: assessmentForm,
+        assessment_preset_version: assessmentForm ? ASSESSMENT_PRESET_VERSION : null,
       });
       if (insertError) {
         const { data: existing } = await admin.from("study_sessions")
@@ -246,22 +287,26 @@ Deno.serve(async (request) => {
           return json({ error: "session_create_failed" }, 409, cors);
         }
       }
-      return json({ sessionId, assignedGroup: participant.assigned_group, musicExperienceBand: storedBaselineV3?.music_experience_band ?? submittedBaseline?.fields.music_experience_band ?? null, sessionNumber, assessmentWave }, 200, cors);
+      return json({ sessionId, assignedGroup: participant.assigned_group, musicExperienceBand: storedBaselineV3?.music_experience_band ?? submittedBaseline?.fields.music_experience_band ?? null, sessionNumber, assessmentWave, assessmentForm,
+        assessmentPresetVersion: assessmentForm ? ASSESSMENT_PRESET_VERSION : null }, 200, cors);
     }
 
     if (action === "submit_trial") {
       const sessionId = (body as Record<string, unknown>).sessionId;
       const questionNumber = (body as Record<string, unknown>).questionNumber;
       const trial = (body as Record<string, unknown>).trial as Record<string, unknown> | undefined;
-      if (!validUuid(sessionId) || !Number.isInteger(questionNumber) || Number(questionNumber) < 1 || Number(questionNumber) > 10 || !trial) {
+      if (!validUuid(sessionId) || !Number.isInteger(questionNumber) || Number(questionNumber) < 1 || Number(questionNumber) > 16 || !trial) {
         return json({ error: "invalid_trial" }, 400, cors);
       }
       const { data: session } = await admin.from("study_sessions")
-        .select("id")
+        .select("id, mode, completed_at, assessment_form, assessment_preset_version")
         .eq("id", sessionId)
         .eq("participant_id", participant.id)
         .maybeSingle();
       if (!session) return json({ error: "session_not_found" }, 403, cors);
+      if (session.completed_at) return json({ error: "session_already_completed" }, 409, cors);
+      const isNewAssessment = (session.mode === "pretest" || session.mode === "posttest") && session.assessment_preset_version === ASSESSMENT_PRESET_VERSION;
+      if ((!isNewAssessment && questionNumber > 10) || (isNewAssessment && questionNumber > 16)) return json({ error: "invalid_trial" }, 400, cors);
 
       const referenceMidi = trial.referenceMidi;
       const targetMidi = trial.targetMidi;
@@ -299,11 +344,22 @@ Deno.serve(async (request) => {
         return json({ error: "invalid_deviation" }, 400, cors);
       }
 
+      const itemCode = trial.itemCode === undefined || trial.itemCode === null ? null : trial.itemCode;
+      if (isNewAssessment) {
+        const item = typeof itemCode === "string"
+          ? ASSESSMENT_ITEMS[String(session.assessment_form)]?.find(([code]) => code === itemCode)
+          : undefined;
+        if (!item || item[1] !== Number(referenceMidi) || item[2] !== Number(targetMidi)) {
+          return json({ error: "assessment_item_mismatch" }, 400, cors);
+        }
+      }
+
       const signedError = answerMidi === null ? null : Number(answerMidi) - Number(targetMidi);
       const calculatedCorrect = !trial.skipped && signedError !== null && Math.abs(signedError) < 0.12;
       const { error: trialError } = await admin.from("study_trials").upsert({
         session_id: sessionId,
         question_number: questionNumber,
+        item_code: itemCode,
         reference_midi: referenceMidi,
         target_midi: targetMidi,
         target_interval_semitones: Number(targetMidi) - Number(referenceMidi),
@@ -330,9 +386,43 @@ Deno.serve(async (request) => {
     if (action === "finish_session") {
       const sessionId = (body as Record<string, unknown>).sessionId;
       if (!validUuid(sessionId)) return json({ error: "invalid_session" }, 400, cors);
+      const { data: session, error: sessionReadError } = await admin.from("study_sessions")
+        .select("id, mode, completed_at, assessment_preset_version")
+        .eq("id", sessionId).eq("participant_id", participant.id).maybeSingle();
+      if (sessionReadError) return json({ error: "session_lookup_failed" }, 500, cors);
+      if (!session) return json({ error: "session_not_found" }, 403, cors);
+      if (session.completed_at) return json({ saved: true }, 200, cors);
+      const expectedTrialCount = (session.mode === "pretest" || session.mode === "posttest") && session.assessment_preset_version === ASSESSMENT_PRESET_VERSION ? 16 : 10;
+      const { count: trialCount, error: trialCountError } = await admin.from("study_trials")
+        .select("id", { count: "exact", head: true }).eq("session_id", sessionId);
+      if (trialCountError) return json({ error: "trial_count_failed" }, 500, cors);
+      if (trialCount !== expectedTrialCount) return json({ error: "session_incomplete" }, 409, cors);
+      if ((session.mode === "pretest" || session.mode === "posttest") &&
+          session.assessment_preset_version === ASSESSMENT_PRESET_VERSION) {
+        const { count: answeredCount, error: answeredCountError } = await admin.from("study_trials")
+          .select("id", { count: "exact", head: true })
+          .eq("session_id", sessionId).eq("skipped", false);
+        if (answeredCountError) return json({ error: "trial_count_failed" }, 500, cors);
+        if (answeredCount !== expectedTrialCount) {
+          return json({ error: "assessment_requires_answers" }, 409, cors);
+        }
+      }
+      if (session.mode === "pretest" || session.mode === "posttest") {
+        const { count: completedCount, error: completedError } = await admin.from("study_sessions")
+          .select("id", { count: "exact", head: true })
+          .eq("participant_id", participant.id).eq("mode", session.mode)
+          .eq("assessment_preset_version", ASSESSMENT_PRESET_VERSION).not("completed_at", "is", null);
+        if (completedError) return json({ error: "assessment_lookup_failed" }, 500, cors);
+        if ((completedCount || 0) >= 1) {
+          return json({ error: session.mode === "pretest" ? "pretest_limit_reached" : "posttest_already_submitted" }, 409, cors);
+        }
+      }
       const { error: finishError } = await admin.from("study_sessions")
         .update({ completed_at: new Date().toISOString() })
-        .eq("id", sessionId).eq("participant_id", participant.id);
+        .eq("id", sessionId).eq("participant_id", participant.id).is("completed_at", null);
+      if (finishError?.code === "23505") {
+        return json({ error: session.mode === "pretest" ? "pretest_limit_reached" : "posttest_already_submitted" }, 409, cors);
+      }
       if (finishError) return json({ error: "session_finish_failed" }, 500, cors);
       return json({ saved: true }, 200, cors);
     }

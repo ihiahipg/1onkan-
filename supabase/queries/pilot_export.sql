@@ -3,6 +3,7 @@
 select
   p.id as participant_id,
   p.pilot_batch,
+  p.assessment_sequence,
   coalesce(b3.music_experience_band, b.music_experience_band) as music_experience_band,
   b3.music_experience_duration,
   b3.primary_instrument_family,
@@ -21,11 +22,14 @@ select
   s.mode,
   s.session_number,
   s.assessment_wave,
+  s.assessment_form,
+  s.assessment_preset_version,
   s.id as session_id,
   s.app_version,
   s.started_at,
   s.completed_at,
   t.question_number,
+  t.item_code,
   t.reference_midi,
   t.target_midi,
   t.target_interval_semitones,
@@ -66,6 +70,7 @@ order by p.id, s.mode, s.session_number, t.question_number;
 select
   p.id as participant_id,
   p.pilot_batch,
+  p.assessment_sequence,
   coalesce(b3.music_experience_band, b.music_experience_band) as music_experience_band,
   b3.music_experience_duration,
   b3.primary_instrument_family,
@@ -75,6 +80,8 @@ select
   s.mode,
   s.session_number,
   s.assessment_wave,
+  s.assessment_form,
+  s.assessment_preset_version,
   count(t.id) as answered_or_skipped_trials,
   count(t.id) filter (where not t.skipped) as answered_trials,
   avg(t.absolute_error_semitones) filter (where not t.skipped) as mean_absolute_error_semitones,
@@ -90,10 +97,11 @@ left join public.study_trials t on t.session_id = s.id
 group by p.id, p.pilot_batch, b3.music_experience_band, b.music_experience_band,
   b3.music_experience_duration, b3.primary_instrument_family, b3.instrument_pitch_control,
   b3.music_club_experience,
-  s.assigned_group, s.mode, s.session_number, s.assessment_wave
+  s.assigned_group, s.mode, s.session_number, s.assessment_wave,
+  s.assessment_form, s.assessment_preset_version
 order by s.assigned_group, music_experience_band, p.id, s.mode, s.session_number;
 
--- Paired first-pretest/first-posttest summary; each mode may have repeated waves.
+-- Paired assessment16-v1 summary. Legacy sessions do not affect which assessment is selected.
 with person_mode as (
   select
     p.id as participant_id,
@@ -105,17 +113,22 @@ with person_mode as (
     b3.music_club_experience,
     s.assigned_group,
     s.mode,
-    s.session_number,
+    s.assessment_form,
+    s.assessment_preset_version,
     avg(t.absolute_error_semitones) filter (where not t.skipped) as mean_absolute_error_semitones
   from public.study_sessions s
   join public.pilot_participants p on p.id = s.participant_id
   left join public.participant_baseline b on b.participant_id = p.id
   left join public.participant_baseline_v3 b3 on b3.participant_id = p.id
   join public.study_trials t on t.session_id = s.id
+  where s.assessment_preset_version = 'assessment16-v1'
+    and s.mode in ('pretest', 'posttest')
+    and s.completed_at is not null
   group by p.id, p.pilot_batch, b3.music_experience_band, b.music_experience_band,
     b3.music_experience_duration, b3.primary_instrument_family, b3.instrument_pitch_control,
     b3.music_club_experience,
-    s.assigned_group, s.mode, s.session_number
+    s.assigned_group, s.mode,
+    s.assessment_form, s.assessment_preset_version
 )
 select
   participant_id,
@@ -126,9 +139,12 @@ select
   instrument_pitch_control,
   music_club_experience,
   assigned_group,
-  max(mean_absolute_error_semitones) filter (where mode = 'pretest' and session_number = 1) as pretest_1_mae_semitones,
-  max(mean_absolute_error_semitones) filter (where mode = 'pretest' and session_number = 2) as pretest_2_mae_semitones,
-  max(mean_absolute_error_semitones) filter (where mode = 'posttest' and session_number = 1) as posttest_1_mae_semitones
+  max(assessment_form) filter (where mode = 'pretest') as pretest_form,
+  max(assessment_form) filter (where mode = 'posttest') as posttest_form,
+  max(mean_absolute_error_semitones) filter (where mode = 'pretest') as pretest_mae_semitones,
+  max(mean_absolute_error_semitones) filter (where mode = 'posttest') as posttest_mae_semitones,
+  max(mean_absolute_error_semitones) filter (where mode = 'posttest')
+    - max(mean_absolute_error_semitones) filter (where mode = 'pretest') as post_minus_pre_mae_semitones
 from person_mode
 group by participant_id, pilot_batch, music_experience_band, music_experience_duration,
   primary_instrument_family, instrument_pitch_control, music_club_experience, assigned_group

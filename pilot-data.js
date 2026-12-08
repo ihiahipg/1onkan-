@@ -208,9 +208,14 @@
       await flushOutbox(code);
       await post({ action: "finish_session", participantCode: code, sessionId });
       const pendingCount = readOutbox().length;
-      setStatus(pendingCount ? `終了を記録しました。未送信データが${pendingCount}件あります。` : "全10問のデータを送信しました。");
+      setStatus(pendingCount ? `終了を記録しました。未送信データが${pendingCount}件あります。` : "回答データを送信しました。");
     } catch (error) {
-      setStatus("終了記録を送信できませんでした。回答データは未送信のまま残る場合があります。", true);
+      const reason = error.serverResult?.error;
+      setStatus(reason === "assessment_requires_answers"
+        ? "スキップした問題があるため、このテストは完了扱いになっていません。もう一度開始して全問に回答してください。"
+        : reason === "pretest_limit_reached" || reason === "posttest_already_submitted"
+          ? "このテストは別の画面ですでに完了しています。先生へ知らせてください。"
+          : "終了記録を送信できませんでした。未送信データが残る場合は再送してください。", true);
     }
   }
 

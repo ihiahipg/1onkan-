@@ -2,7 +2,7 @@
 
 ## Status
 
-The source tree contains this implementation for both pilot and classroom pages. It is not live until the matching migrations, Edge Functions, and GitHub Pages changes are applied. Do not describe the published site as using these forms until deployment is confirmed.
+Deployed to the pilot and classroom projects on 2026-12-09. The matching database migrations and Edge Functions are active, and all four pre/post pages return the `assessment16-v1` source. This confirms publication, but not a full participant end-to-end submission.
 
 ## What the task measures
 

@@ -20,8 +20,8 @@ def make_code() -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--count", type=int, default=114)
-    parser.add_argument("--class-sizes", default="21,23,24,24,22", help="pseudo-seat counts per class, comma-separated")
+    parser.add_argument("--count", type=int, default=119)
+    parser.add_argument("--class-sizes", default="24,23,24,24,24", help="pseudo-seat counts per class, comma-separated")
     parser.add_argument("--csv", default="classroom_codes_private.csv")
     parser.add_argument("--sql", default="classroom_participants_seed.sql")
     args = parser.parse_args()

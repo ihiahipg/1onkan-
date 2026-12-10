@@ -144,6 +144,76 @@
     return result;
   }
 
+  function groupPagePath(group) {
+    const normalized = String(group || "").toUpperCase();
+    if (!["A", "B", "C", "D"].includes(normalized)) return "";
+    const parts = location.pathname.split("/");
+    const classroomIndex = parts.lastIndexOf("classroom");
+    if (classroomIndex < 0 || !parts[classroomIndex + 1]) return "";
+    parts[classroomIndex + 1] = normalized.toLowerCase();
+    if (/^[a-d]$/i.test(parts[classroomIndex + 2] || "")) {
+      parts[classroomIndex + 2] = normalized;
+    }
+    const pathname = parts.join("/");
+    return `${pathname}${location.search}${location.hash}`;
+  }
+
+  function redirectToAssignedGroup(group, code) {
+    if (code && !saveParticipantCode(code)) {
+      setStatus("参加コードをこの端末に保存できませんでした。ブラウザーの保存設定を確認してください。", true);
+      return false;
+    }
+    const target = groupPagePath(group);
+    if (!target) return false;
+    const currentPath = `${location.pathname}${location.search}${location.hash}`;
+    if (target === currentPath) return false;
+    location.replace(target);
+    return true;
+  }
+
+  async function resolveSavedTrainingGroup(pageGroup) {
+    const code = getSavedParticipantCode();
+    if (!code || !enabled) return;
+    const panel = document.querySelector("#pilotEntry");
+    const input = document.querySelector("#participantCode");
+    const codeLabel = panel?.querySelector('label[for="participantCode"]');
+    const mainButton = document.querySelector("#mainButton");
+    if (mainButton) mainButton.disabled = true;
+    try {
+      const result = await post({ action: "resolve_group", participantCode: code });
+      const assignedGroup = String(result.assignedGroup || "").toUpperCase();
+      if (!["A", "B", "C", "D"].includes(assignedGroup)) throw new Error("assignment_lookup_failed");
+      if (assignedGroup !== String(pageGroup || "").toUpperCase()) {
+        setStatus(`保存された参加コードは${assignedGroup}群です。練習ページを切り替えています。`);
+        if (redirectToAssignedGroup(assignedGroup)) return;
+        throw new Error("group_route_failed");
+      }
+      if (mainButton) mainButton.disabled = false;
+      setStatus(`${assignedGroup}群の参加コードを確認しました。練習を開始できます。`);
+    } catch (error) {
+      const reason = error.serverResult?.error || error.message;
+      if (reason === "invalid_participant_code") {
+        clearSavedParticipantCode();
+        if (input) input.value = "";
+        if (input) input.hidden = false;
+        if (codeLabel) codeLabel.hidden = false;
+        if (panel) panel.hidden = false;
+        if (mainButton) mainButton.disabled = false;
+        setStatus("保存された参加コードを確認できませんでした。参加コードを入力してください。", true);
+        input?.focus();
+        return;
+      }
+      if (panel) panel.hidden = false;
+      if (input) input.hidden = true;
+      if (codeLabel) codeLabel.hidden = true;
+      if (reason === "group_not_assigned") {
+        setStatus("この参加コードの群割付はまだ完了していません。先生の案内を待ってください。", true);
+      } else {
+        setStatus("保存された参加コードの群を確認できませんでした。通信を確認してページを再読み込みしてください。", true);
+      }
+    }
+  }
+
   async function sendTrial(code, queued) {
     return post({
       action: "submit_trial",
@@ -327,6 +397,9 @@
         : (finishCount ? "回答データは送信済みです。終了記録を再送できませんでした。もう一度お試しください。" : "未送信データを送信しました。"), count > 0 || finishCount > 0);
       if (count === 0 && finishCount === 0 && !enrollmentPage && panel) panel.hidden = true;
     });
+    if (!isEnrollmentPage && document.documentElement.dataset.mode === "training" && savedCode) {
+      void resolveSavedTrainingGroup(document.documentElement.dataset.group);
+    }
   }
 
   function showCodeFallback() {
@@ -343,6 +416,7 @@
     setStatus,
     getSavedParticipantCode,
     saveParticipantCode,
+    redirectToAssignedGroup,
     startSession,
     showCodeFallback,
     submitTrial,

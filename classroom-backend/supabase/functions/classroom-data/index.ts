@@ -133,6 +133,14 @@ Deno.serve(async (request) => {
     if (participantError || !participant) return json({ error: "invalid_participant_code" }, 401, cors);
 
     const action = requestBody.action;
+    if (action === "resolve_group") {
+      const { data: assignment, error: assignmentError } = await admin.from("randomization_assignments")
+        .select("assigned_group").eq("participant_id", participant.id).maybeSingle();
+      if (assignmentError) return json({ error: "assignment_lookup_failed" }, 500, cors);
+      if (!assignment) return json({ error: "group_not_assigned" }, 403, cors);
+      return json({ assignedGroup: assignment.assigned_group }, 200, cors);
+    }
+
     if (action === "start_session") {
       const sessionId = requestBody.sessionId;
       const mode = requestBody.mode;

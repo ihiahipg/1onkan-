@@ -21,7 +21,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, help="CSV exported from queries/randomization_input.sql")
     parser.add_argument("--output", default="classroom_randomization.sql")
-    parser.add_argument("--expected-count", type=int, default=114)
+    parser.add_argument("--expected-count", type=int, default=119)
     parser.add_argument("--seed", help="optional reproducibility seed; generated securely if omitted")
     args = parser.parse_args()
     seed = args.seed if args.seed is not None else secrets.token_hex(16)

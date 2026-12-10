@@ -379,8 +379,8 @@ h1 {
       <p class="note">音の高さは周波数の対数スケールに基づいています</p>
     </main>
 
-    <script src="../classroom-data-config.js?v=interval-quiz-v2"></script>
-    <script src="../classroom-data.js?v=weak-priority-v1"></script>
+    <script src="../classroom-data-config.js?v=auto-group-routing-v1"></script>
+    <script src="../classroom-data.js?v=auto-group-routing-v1"></script>
     <script src="../group-settings.js?v=snap-cue-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
@@ -1163,6 +1163,8 @@ function startGame() {
     startGameNow();
   }).catch((error) => {
     const serverAssigned = error.serverResult?.assignedGroup;
+    if (error.serverResult?.error === "wrong_group_url" && serverAssigned &&
+        window.PilotStudyData.redirectToAssignedGroup(serverAssigned, code)) return;
     const invalidCode = error.serverResult?.error === "invalid_participant_code";
     if (invalidCode) {
       window.PilotStudyData.clearSavedParticipantCode();

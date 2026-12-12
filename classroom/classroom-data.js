@@ -10,6 +10,8 @@
   const PARTICIPANT_CODE_KEY = "pitchTrainerClassroomParticipantCodeV1";
   const BASELINE_CACHE_PREFIX = "pitchTrainerClassroomBaselineV4-";
   let enrollmentPage = false;
+  let retryTimer = null;
+  let retryInProgress = false;
 
   function getSavedParticipantCode() {
     try {
@@ -42,19 +44,10 @@
     if (!node) return;
     node.textContent = message;
     node.classList.toggle("error", isError);
-    const hasPending = readOutbox().length > 0 || readFinishOutbox().length > 0;
     const panel = document.querySelector("#pilotEntry");
-    if (panel && hasPending) {
-      panel.hidden = false;
-      if (!enrollmentPage) {
-        const codeInput = document.querySelector("#participantCode");
-        const codeLabel = panel.querySelector('label[for="participantCode"]');
-        const experience = document.querySelector("#experienceSurvey");
-        if (codeInput) codeInput.hidden = true;
-        if (codeLabel) codeLabel.hidden = true;
-        if (experience) experience.hidden = true;
-      }
-    }
+    if (panel && (enrollmentPage || isError)) panel.hidden = false;
+    else if (panel && !enrollmentPage && getSavedParticipantCode()) panel.hidden = true;
+    const hasPending = readOutbox().length > 0 || readFinishOutbox().length > 0;
     const retry = document.querySelector("#retryPilotUpload");
     if (retry && enabled) retry.hidden = !hasPending;
   }
@@ -92,6 +85,33 @@
       return true;
     } catch {
       return false;
+    }
+  }
+
+  function scheduleAutomaticRetry(delay = 12000) {
+    if (retryTimer) clearTimeout(retryTimer);
+    if (!enabled || !getSavedParticipantCode() ||
+        (!readOutbox().length && !readFinishOutbox().length)) return;
+    retryTimer = setTimeout(() => { void retryPendingAutomatically(); }, delay);
+  }
+
+  async function retryPendingAutomatically() {
+    if (retryInProgress || !enabled) return;
+    const code = getSavedParticipantCode();
+    if (!code || (!readOutbox().length && !readFinishOutbox().length)) return;
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    if (navigator.onLine === false) {
+      scheduleAutomaticRetry(30000);
+      return;
+    }
+    retryInProgress = true;
+    try {
+      const remaining = await flushOutbox(code);
+      if (remaining === 0) await flushPendingFinishes(code);
+    } finally {
+      retryInProgress = false;
+      scheduleAutomaticRetry(15000);
     }
   }
 
@@ -199,8 +219,7 @@
         if (codeLabel) codeLabel.hidden = false;
         if (panel) panel.hidden = false;
         if (mainButton) mainButton.disabled = false;
-        setStatus("保存された参加コードを確認できませんでした。参加コードを入力してください。", true);
-        input?.focus();
+        setStatus("保存された参加コードを確認できません。事前テストページでコードを再入力してください。", true);
         return;
       }
       if (panel) panel.hidden = false;
@@ -301,7 +320,10 @@
       headphoneType,
     });
     if (mode === "pretest" && baseline) await cacheBaseline(code, baseline);
-    if (pendingCount) setStatus(`${pendingCount}件の前回データが未送信です。前回と同じ参加コードで再試行してください。`, true);
+    if (pendingCount) {
+      setStatus(`${pendingCount}件の前回データを通信復帰後に自動送信します。`, true);
+      scheduleAutomaticRetry();
+    }
     else setStatus("参加コードを確認しました。回答と音の動きは送信されます。");
     return { ...result, pendingCount };
   }
@@ -312,7 +334,8 @@
       await flushOutbox(code);
       await sendTrial(code, item);
       const pendingCount = readOutbox().length;
-      setStatus(pendingCount ? `${pendingCount}件の前回データが未送信です。` : "この問題のデータを送信しました。", pendingCount > 0);
+      setStatus(pendingCount ? "前の回答を自動送信中です。" : "この問題のデータを送信しました。", pendingCount > 0);
+      if (pendingCount) scheduleAutomaticRetry();
     } catch (error) {
       if (!error.status || error.status >= 500) {
         const pending = readOutbox();
@@ -320,7 +343,8 @@
           pending.push(item);
         }
         if (writeOutbox(pending)) {
-          setStatus(`通信できず、この問題を端末に一時保存しました（未送信 ${pending.length}件）。`, true);
+          setStatus("通信が不安定なため、回答を端末に一時保存しました。接続が戻ると自動送信します。", true);
+          scheduleAutomaticRetry(5000);
         } else {
           setStatus("送信と端末保存に失敗しました。画面を閉じずに先生へ知らせてください。", true);
         }
@@ -335,7 +359,8 @@
       const pendingCount = await flushOutbox(code);
       if (pendingCount > 0) {
         queueFinish(sessionId);
-        setStatus(`未送信の回答が${pendingCount}件あります。通信が戻ったら「未送信データを再送」を押してください。全問が届くまで完了扱いにしません。`, true);
+        setStatus("回答を端末に一時保存しました。通信が戻ると自動送信します。", true);
+        scheduleAutomaticRetry(5000);
         return;
       }
       await post({ action: "finish_session", participantCode: code, sessionId });
@@ -349,7 +374,8 @@
         setStatus("このテストは別の画面ですでに完了しています。先生へ知らせてください。", true);
       } else {
         queueFinish(sessionId);
-        setStatus("回答は端末に残っています。通信が戻ったら「未送信データを再送」を押してください。", true);
+        setStatus("回答を端末に一時保存しました。通信が戻ると自動送信します。", true);
+        scheduleAutomaticRetry(5000);
       }
     }
   }
@@ -370,18 +396,13 @@
     const savedCode = getSavedParticipantCode();
     if (input && savedCode) input.value = savedCode;
     const hasPending = readOutbox().length > 0 || readFinishOutbox().length > 0;
-    panel.hidden = !isEnrollmentPage && Boolean(savedCode) && !hasPending;
-    if (hasPending && !isEnrollmentPage) {
-      if (input) input.hidden = true;
-      const codeLabel = panel.querySelector('label[for="participantCode"]');
-      if (codeLabel) codeLabel.hidden = true;
-    }
+    panel.hidden = !isEnrollmentPage && Boolean(savedCode);
     if (isEnrollmentPage && savedCode) void restoreBaselineForm(savedCode);
     setStatus(isEnrollmentPage
       ? "参加コードと音楽経験を確認して、事前テストを開始してください。"
       : savedCode
         ? "この端末に保存された参加コードで開始できます。"
-        : "保存された参加コードがありません。事前テストで使ったコードを入力してください。入力後はこの端末に保存されます。");
+        : "参加コードがこの端末に保存されていません。事前テストページで入力した端末を使ってください。");
     const retry = document.querySelector("#retryPilotUpload");
     if (retry) retry.hidden = readOutbox().length === 0 && readFinishOutbox().length === 0;
     retry?.addEventListener("click", async () => {
@@ -400,15 +421,20 @@
     if (!isEnrollmentPage && document.documentElement.dataset.mode === "training" && savedCode) {
       void resolveSavedTrainingGroup(document.documentElement.dataset.group);
     }
+    if (!isEnrollmentPage && savedCode && hasPending) void retryPendingAutomatically();
   }
 
   function showCodeFallback() {
     const panel = document.querySelector("#pilotEntry");
     if (!panel) return;
     panel.hidden = false;
-    const experience = document.querySelector("#experienceSurvey");
-    if (experience) experience.hidden = true;
+    setStatus("参加コードを確認できません。事前テストページでコードを再入力してください。", true);
   }
+
+  window.addEventListener("online", () => { void retryPendingAutomatically(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void retryPendingAutomatically();
+  });
 
   window.PilotStudyData = {
     enabled,

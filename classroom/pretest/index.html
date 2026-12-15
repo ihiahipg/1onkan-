@@ -1277,6 +1277,14 @@ function startGame() {
     await audioReady;
     render();
     startGameNow();
+    if (STUDY_MODE === "pretest" && state.phase === "playing") {
+      requestAnimationFrame(() => {
+        el.trainerCard.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+          block: "start",
+        });
+      });
+    }
   }).catch((error) => {
     const serverAssigned = error.serverResult?.assignedGroup;
     const invalidCode = error.serverResult?.error === "invalid_participant_code";

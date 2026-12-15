@@ -155,7 +155,7 @@ Deno.serve(async (request) => {
       // and one posttest are allowed; interrupted attempts can be retried.
       if (mode === "pretest" || mode === "posttest") {
         const { data: sameSession, error: sameSessionError } = await admin.from("study_sessions")
-          .select("id, session_number, assessment_wave, assessment_form, assessment_preset_version")
+          .select("id, session_number, assessment_wave, assessment_form, assessment_preset_version, response_method")
           .eq("id", sessionId).eq("participant_id", participant.id).eq("mode", mode).maybeSingle();
         if (sameSessionError) return json({ error: "assessment_lookup_failed" }, 500, cors);
         if (sameSession) {
@@ -169,6 +169,7 @@ Deno.serve(async (request) => {
             assessmentWave: sameSession.assessment_wave,
             assessmentForm: sameSession.assessment_form,
             assessmentPresetVersion: sameSession.assessment_preset_version,
+            responseMethod: sameSession.response_method || "release-v1",
           }, 200, cors);
         }
         if (mode === "posttest") {
@@ -177,7 +178,20 @@ Deno.serve(async (request) => {
             .eq("participant_id", participant.id).eq("mode", "pretest")
             .eq("assessment_preset_version", ASSESSMENT_PRESET_VERSION).not("completed_at", "is", null);
           if (pretestError) return json({ error: "assessment_lookup_failed" }, 500, cors);
-          if (!completedPretests) return json({ error: "pretest_required" }, 403, cors);
+          if (!completedPretests) {
+            // Earlier clients could save all trials without a completion timestamp.
+            // An assigned participant with recorded baseline answers may proceed.
+            const { data: assignment, error: assignmentError } = await admin.from("randomization_assignments")
+              .select("participant_id").eq("participant_id", participant.id).maybeSingle();
+            if (assignmentError) return json({ error: "assignment_lookup_failed" }, 500, cors);
+            const { data: prior, error: priorError } = await admin.from("study_sessions")
+              .select("id, study_trials!inner(id)")
+              .eq("participant_id", participant.id).eq("mode", "pretest")
+              .eq("assessment_preset_version", ASSESSMENT_PRESET_VERSION)
+              .eq("study_trials.skipped", false).limit(1);
+            if (priorError) return json({ error: "assessment_lookup_failed" }, 500, cors);
+            if (!assignment || !prior?.length) return json({ error: "pretest_required" }, 403, cors);
+          }
         }
         const { data: priorSessions, error: priorSessionError } = await admin.from("study_sessions")
           .select("session_number")
@@ -198,6 +212,12 @@ Deno.serve(async (request) => {
       if (baselineReadError) return json({ error: "baseline_read_failed" }, 500, cors);
       const parsedBaseline = mode === "pretest" ? parseBaseline(requestBody.baseline) : null;
       if (mode === "pretest" && !parsedBaseline) return json({ error: "baseline_required" }, 400, cors);
+      if (mode === "pretest") {
+        const { data: allocated, error: allocationError } = await admin.from("randomization_assignments")
+          .select("participant_id").eq("participant_id", participant.id).maybeSingle();
+        if (allocationError) return json({ error: "assignment_lookup_failed" }, 500, cors);
+        if (allocated) return json({ error: "pretest_limit_reached" }, 409, cors);
+      }
       if (!storedBaseline) {
         if (mode !== "pretest") return json({ error: "pretest_required" }, 403, cors);
         const { error } = await admin.from("participant_baseline_v3").insert({ participant_id: participant.id, ...parsedBaseline!.fields });
@@ -238,17 +258,35 @@ Deno.serve(async (request) => {
       const firstForm = participant.assessment_sequence === "B_A" ? "B" : "A";
       const assessmentForm = mode === "pretest" ? firstForm
         : mode === "posttest" ? (firstForm === "A" ? "B" : "A") : null;
+      // Keep the pre/post response method matched for each participant.
+      let responseMethod = requestBody.responseMethod === "confirm-v1" ? "confirm-v1" : "release-v1";
+      if (mode === "posttest") {
+        const { data: attempts, error: attemptsError } = await admin.from("study_sessions")
+          .select("id, started_at, response_method, study_trials(id, skipped, answer_midi)")
+          .eq("participant_id", participant.id).eq("mode", "pretest")
+          .eq("assessment_preset_version", ASSESSMENT_PRESET_VERSION)
+          .order("started_at", { ascending: true });
+        if (attemptsError) return json({ error: "assessment_lookup_failed" }, 500, cors);
+        const scored = (attempts || []).map((a: any) => ({
+          method: a.response_method || "release-v1",
+          n: (a.study_trials || []).filter((t: any) => !t.skipped && t.answer_midi !== null).length,
+        })).filter((a: any) => a.n > 0).sort((a: any, b: any) => b.n - a.n);
+        responseMethod = scored[0]?.method || responseMethod;
+        if (responseMethod === "confirm-v1" && requestBody.responseMethod !== "confirm-v1") {
+          return json({ error: "refresh_required" }, 409, cors);
+        }
+      }
       const { error: insertError } = await admin.from("study_sessions").insert({
         id: sessionId, participant_id: participant.id, mode, session_number: sessionNumber,
         assessment_wave: assessmentWave, headphone_type: headphoneType, app_version: appVersion,
-        assessment_form: assessmentForm,
+        assessment_form: assessmentForm, response_method: responseMethod,
         assessment_preset_version: assessmentForm ? ASSESSMENT_PRESET_VERSION : null,
       });
       if (insertError) {
         const { data: existing } = await admin.from("study_sessions").select("id, participant_id, mode").eq("id", sessionId).maybeSingle();
         if (!existing || existing.participant_id !== participant.id || existing.mode !== mode) return json({ error: "session_create_failed" }, 409, cors);
       }
-      return json({ sessionId, assignedGroup, sessionNumber, assessmentWave, assessmentForm,
+      return json({ sessionId, assignedGroup, sessionNumber, assessmentWave, assessmentForm, responseMethod,
         assessmentPresetVersion: assessmentForm ? ASSESSMENT_PRESET_VERSION : null }, 200, cors);
     }
 
@@ -349,7 +387,7 @@ Deno.serve(async (request) => {
       const sessionId = requestBody.sessionId;
       if (!validUuid(sessionId)) return json({ error: "invalid_session" }, 400, cors);
       const { data: session, error: sessionReadError } = await admin.from("study_sessions")
-        .select("id, mode, completed_at")
+        .select("id, mode, completed_at, assessment_preset_version")
         .eq("id", sessionId).eq("participant_id", participant.id).maybeSingle();
       if (sessionReadError) return json({ error: "session_lookup_failed" }, 500, cors);
       if (!session) return json({ error: "session_not_found" }, 403, cors);

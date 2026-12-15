@@ -323,6 +323,11 @@ h1 {
           </svg>
         </div>
 
+        <div id="responseControls" class="target-replay-controls" hidden>
+          <button id="confirmAnswerButton" class="button button-primary" type="button">回答を確定</button>
+          <p class="replay-count">位置を調整してから「回答を確定」を押してください。</p>
+        </div>
+
         <div id="targetReplayControls" class="target-replay-controls" hidden>
           <button id="replayTargetButton" class="button" type="button">基準音 → お題の音をもう一度聴く</button>
           <p id="targetReplayCount" class="replay-count" aria-live="polite">この問題で聴き直した回数：0回</p>
@@ -380,8 +385,8 @@ h1 {
       <p class="note">音の高さは周波数の対数スケールに基づいています</p>
     </main>
 
-    <script src="../classroom-data-config.js?v=audio-recovery-v2"></script>
-    <script src="../classroom-data.js?v=automatic-retry-v2"></script>
+    <script src="../classroom-data-config.js?v=confirm-v1"></script>
+    <script src="../classroom-data.js?v=confirm-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
 const PITCH_CLASS_NAMES = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
@@ -497,6 +502,7 @@ const activeShotOscillators = new Set(); let currentReferenceNote = null; let pr
   targetReplayCount: 0,
   weakPrioritySelected: null,
   promptPhase: "idle",
+  responseMethod: "confirm-v1",
   promptTimers: [],
   sliderReplayRestoreTimer: null,
 };
@@ -510,6 +516,8 @@ const el = {
   streak: document.querySelector("#streak"),
   trainerCard: document.querySelector("#trainerCard"),
   mainButton: document.querySelector("#mainButton"),
+  responseControls: document.querySelector("#responseControls"),
+  confirmAnswerButton: document.querySelector("#confirmAnswerButton"),
   answerFeedback: document.querySelector("#answerFeedback"),
   targetReplayControls: document.querySelector("#targetReplayControls"),
   replayTargetButton: document.querySelector("#replayTargetButton"),
@@ -952,6 +960,16 @@ function startQuestion() {
   el.targetReplayCount.textContent = "この問題で聴き直した回数：0回";
   state.recordedThisRound = false;
 
+  if (state.questionNumber === 1) {
+    state.promptPhase = "ready";
+    render();
+    return;
+  }
+  playQuestionPrompt(audio, note, referenceNote);
+}
+
+function playQuestionPrompt(audio, note, referenceNote) {
+  state.promptPhase = "reference";
   // Play the reference first, then the target once. The target is silent while
   // The assigned condition controls whether the pitch slider is audible.
   audio.targetGain.gain.cancelScheduledValues(audio.ctx.currentTime);
@@ -1194,6 +1212,7 @@ function startGame() {
       throw new Error("この端末に参加コードを保存できません。ブラウザーの保存設定を確認してください。");
     }
     state.sessionId = session.sessionId;
+    state.responseMethod = session.responseMethod || "release-v1";
     state.studyCode = code;
     if (EXPERIMENT.testMode) {
       if (!session.assessmentForm || session.assessmentPresetVersion !== ASSESSMENT_PRESET_VERSION) {
@@ -1472,6 +1491,8 @@ function render() {
   el.statusText.classList.toggle("incorrect", !EXPERIMENT.testMode && state.phase === "incorrect");
   el.answerFeedback.hidden = EXPERIMENT.testMode || state.phase !== "incorrect";
   el.targetReplayControls.hidden = state.phase !== "playing" || state.promptPhase !== "adjust";
+  el.responseControls.hidden = state.phase !== "playing" || state.promptPhase !== "adjust" || state.responseMethod !== "confirm-v1";
+  if (state.phase !== "playing") el.mainButton.disabled = false;
 
   if (state.phase === "idle") {
     el.statusText.textContent = "スタートを押してください";
@@ -1479,15 +1500,18 @@ function render() {
     el.mainButton.classList.add("button-primary");
   } else if (state.phase === "playing") {
     const referenceName = currentReferenceNote ? frequencyToNoteName(currentReferenceNote.freq) : "";
-    const instruction = state.promptPhase === "reference"
+    const instruction = state.promptPhase === "ready"
+      ? "準備ができたら「音を聴く」を押してください。最初が基準音、次がお題の音です。"
+      : state.promptPhase === "reference"
       ? (EXPERIMENT.testMode ? "基準音を聴いてください" : `基準音を聴いてください（${referenceName}）`)
       : state.promptPhase === "target"
         ? "続けてお題の音を聴いてください"
         : "基準音とお題の音を頼りに高さを合わせてください";
     const progress = EXPERIMENT.testMode ? `第${state.questionNumber}問 / ${TOTAL_QUESTIONS}問` : `第${state.questionNumber}問 / ${TOTAL_QUESTIONS}問　・　正解 ${state.correctCount}`;
     el.statusText.textContent = `${progress}　｜　${instruction}`;
-    el.mainButton.textContent = "スキップ";
-    el.mainButton.classList.remove("button-primary");
+    el.mainButton.textContent = state.promptPhase === "ready" ? "音を聴く" : "スキップ";
+    el.mainButton.classList.toggle("button-primary", state.promptPhase === "ready");
+    el.mainButton.disabled = state.promptPhase === "reference" || state.promptPhase === "target";
   } else if (state.phase === "correct") {
     el.statusText.textContent = EXPERIMENT.testMode
       ? "回答を記録しました"
@@ -1788,6 +1812,10 @@ function onPointerUp(event) {
   recordMovementSample(state.noteFreq, performance.now(), true);
 
   if (!state.audio) return;
+  if (state.phase === "playing" && state.responseMethod === "confirm-v1") {
+    render();
+    return;
+  }
   if (state.phase === "playing") {
     const targetFreq = state.audio.targetOsc.frequency.value;
     const isCorrect = state.snappedNote && Math.abs(Math.log2(state.snappedNote.freq) - Math.log2(targetFreq)) < 0.01;
@@ -1799,10 +1827,23 @@ function onPointerUp(event) {
   }
 }
 
+function confirmCurrentAnswer() {
+  if (state.phase !== "playing" || state.promptPhase !== "adjust" || state.drag || !state.audio) return;
+  const targetFreq = state.audio.targetOsc.frequency.value;
+  const isCorrect = state.snappedNote && Math.abs(Math.log2(state.snappedNote.freq) - Math.log2(targetFreq)) < 0.01;
+  if (isCorrect) setCorrect();
+  else setIncorrect();
+}
+el.confirmAnswerButton.addEventListener("click", confirmCurrentAnswer);
 el.mainButton.addEventListener("click", () => {
   if (state.phase === "idle" || state.phase === "complete") {
     startGame();
+  } else if (state.phase === "playing" && state.promptPhase === "ready") {
+    const audio = getAudio();
+    void audio.ctx.resume().catch(() => {});
+    playQuestionPrompt(audio, state.targetNote, currentReferenceNote);
   } else if (state.phase === "playing") {
+    if (state.promptPhase !== "adjust") return;
     // Skipping a question counts as an incorrect answer.
     recordQuestion(false, true);
     nextQuestion();

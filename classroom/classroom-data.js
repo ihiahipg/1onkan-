@@ -316,6 +316,7 @@
       pageGroup,
       sessionId,
       appVersion,
+      responseMethod: "confirm-v1",
       baseline,
       headphoneType,
     });

@@ -344,6 +344,23 @@ Deno.serve(async (request) => {
         return json({ error: "invalid_deviation" }, 400, cors);
       }
 
+      // Optional practice observations. Older clients may omit them entirely.
+      const firstReleaseMidi = trial.firstReleaseMidi ?? null;
+      const firstReleaseMs = trial.firstReleaseMs ?? null;
+      const replayEvents = trial.replayEvents ?? null;
+      if ((firstReleaseMidi === null) !== (firstReleaseMs === null) ||
+          (firstReleaseMidi !== null && !boundedNumber(firstReleaseMidi, 36, 96)) ||
+          (firstReleaseMs !== null && (!boundedNumber(firstReleaseMs, 0, 600000) || !Number.isInteger(firstReleaseMs)))) {
+        return json({ error: "invalid_first_release" }, 400, cors);
+      }
+      if (replayEvents !== null && (!Array.isArray(replayEvents) || replayEvents.length > 100 ||
+          replayEvents.some((event: unknown) => !event || typeof event !== "object" ||
+            !boundedNumber((event as Record<string, unknown>).t_ms, 0, 600000) ||
+            !boundedNumber((event as Record<string, unknown>).midi, 36, 96) ||
+            typeof (event as Record<string, unknown>).after_first_release !== "boolean"))) {
+        return json({ error: "invalid_replay_events" }, 400, cors);
+      }
+
       const itemCode = trial.itemCode === undefined || trial.itemCode === null ? null : trial.itemCode;
       if (isNewAssessment) {
         const item = typeof itemCode === "string"
@@ -377,6 +394,9 @@ Deno.serve(async (request) => {
         snap_count: trial.snapCount,
         target_replay_count: targetReplayCount,
         weak_priority_selected: weakPrioritySelected,
+        first_release_midi: firstReleaseMidi,
+        first_release_ms: firstReleaseMs,
+        replay_events: replayEvents,
         movement_trace: trace,
       }, { onConflict: "session_id,question_number", ignoreDuplicates: true });
       if (trialError) return json({ error: "trial_write_failed" }, 500, cors);

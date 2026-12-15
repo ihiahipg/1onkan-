@@ -480,6 +480,9 @@ const activeShotOscillators = new Set(); let currentReferenceNote = null; let pr
   maxPostTargetDeviationCents: null,
   snapCount: 0,
   targetReplayCount: 0,
+  firstReleaseMidi: null,
+  firstReleaseMs: null,
+  replayEvents: [],
   weakPrioritySelected: null,
   promptPhase: "idle",
   responseMethod: "confirm-v1",
@@ -850,6 +853,13 @@ async function replayTargetSound() {
     audio.userGain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.025);
   }
   state.targetReplayCount += 1;
+  if (state.replayEvents.length < 100) {
+    state.replayEvents.push({
+      t_ms: Math.min(600000, Math.max(0, Math.round(performance.now() - state.roundStartedAt))),
+      midi: Number(frequencyToMidi(state.noteFreq).toFixed(3)),
+      after_first_release: state.firstReleaseMs !== null,
+    });
+  }
   el.targetReplayCount.textContent = `この問題で聴き直した回数：${state.targetReplayCount}回`;
   playReferenceTone(currentReferenceNote.freq, 0, 0.9);
   playTargetTone(target.freq, 1.2, 0.9);
@@ -963,6 +973,9 @@ function startQuestion() {
   state.maxPostTargetDeviationCents = null;
   state.snapCount = 0;
   state.targetReplayCount = 0;
+  state.firstReleaseMidi = null;
+  state.firstReleaseMs = null;
+  state.replayEvents = [];
   el.targetReplayCount.textContent = "この問題で聴き直した回数：0回";
   state.recordedThisRound = false;
 
@@ -1070,6 +1083,9 @@ function recordQuestion(correct, skipped = false) {
         maxPostTargetDeviationCents: state.maxPostTargetDeviationCents === null ? null : Number(state.maxPostTargetDeviationCents.toFixed(1)),
         snapCount: state.snapCount,
         targetReplayCount: state.targetReplayCount,
+        firstReleaseMidi: state.firstReleaseMidi,
+        firstReleaseMs: state.firstReleaseMs,
+        replayEvents: state.replayEvents,
         weakPrioritySelected: state.weakPrioritySelected,
         movementTrace: state.movementTrace,
       },
@@ -1200,7 +1216,7 @@ function startGame() {
     mode: STUDY_MODE,
     pageGroup: ["A", "B", "C", "D"].includes(GROUP) ? GROUP : null,
     sessionId,
-    appVersion: PILOT_APP_VERSION + "-no-keyboard-layout-v2",
+    appVersion: PILOT_APP_VERSION + "-no-keyboard-layout-v2-events-v1",
     baseline,
     headphoneType: el.headphoneType.value,
   }).then(async (session) => {
@@ -1719,7 +1735,12 @@ function onPointerUp(event) {
 
   event.preventDefault();
   state.drag = null;
-  recordMovementSample(state.noteFreq, performance.now(), true);
+  const releasedAt = performance.now();
+  if (state.promptPhase === "adjust" && state.firstReleaseMs === null) {
+    state.firstReleaseMs = Math.min(600000, Math.max(0, Math.round(releasedAt - state.roundStartedAt)));
+    state.firstReleaseMidi = Number(frequencyToMidi(state.noteFreq).toFixed(3));
+  }
+  recordMovementSample(state.noteFreq, releasedAt, true);
 
   if (!state.audio) return;
   if (state.phase === "playing" && state.responseMethod === "confirm-v1") {
@@ -1774,7 +1795,11 @@ el.musicExperienceYears?.addEventListener("input", () => {
 el.score.addEventListener("pointerdown", onPointerDown);
 el.score.addEventListener("pointermove", onPointerMove);
 el.score.addEventListener("pointerup", onPointerUp);
-el.score.addEventListener("pointercancel", onPointerUp);
+el.score.addEventListener("pointercancel", () => {
+  if (!state.drag) return;
+  state.drag = null;
+  render();
+});
 el.scoreWrap.addEventListener("touchstart", (event) => {
   if (state.drag) event.preventDefault();
 }, { passive: false });

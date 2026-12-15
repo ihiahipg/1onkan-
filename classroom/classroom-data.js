@@ -316,7 +316,7 @@
       pageGroup,
       sessionId,
       appVersion,
-      responseMethod: "confirm-v1",
+      responseMethod: mode === "pretest" ? "release-v1" : "confirm-v1",
       baseline,
       headphoneType,
     });

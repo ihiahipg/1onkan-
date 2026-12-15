@@ -468,7 +468,7 @@ h1 {
     </main>
 
     <script src="../classroom-data-config.js?v=confirm-v1"></script>
-    <script src="../classroom-data.js?v=confirm-v1"></script>
+    <script src="../classroom-data.js?v=assessment-release-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
 const PITCH_CLASS_NAMES = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
@@ -1266,7 +1266,7 @@ function startGame() {
     mode: STUDY_MODE,
     pageGroup: ["A", "B", "C", "D"].includes(GROUP) ? GROUP : null,
     sessionId,
-    appVersion: PILOT_APP_VERSION,
+    appVersion: PILOT_APP_VERSION + "-release-v1",
     baseline,
     headphoneType: el.headphoneType.value,
   }).then(async (session) => {
@@ -1579,7 +1579,9 @@ function render() {
       ? (EXPERIMENT.testMode ? "基準音を聴いてください" : `基準音を聴いてください（${referenceName}）`)
       : state.promptPhase === "target"
         ? "続けてお題の音を聴いてください"
-        : "基準音とお題の音を頼りに高さを合わせてください";
+        : state.responseMethod === "release-v1"
+          ? "音符を動かし、指を離すと回答が確定します。"
+          : "音符を動かし、「回答を確定」を押してください。";
     const progress = EXPERIMENT.testMode ? `第${state.questionNumber}問 / ${TOTAL_QUESTIONS}問` : `第${state.questionNumber}問 / ${TOTAL_QUESTIONS}問　・　正解 ${state.correctCount}`;
     el.statusText.textContent = `${progress}　｜　${instruction}`;
     el.mainButton.textContent = state.promptPhase === "ready" ? "音を聴く" : "スキップ";
@@ -1931,7 +1933,11 @@ el.replayTargetButton.addEventListener("click", replayTargetSound);
 el.score.addEventListener("pointerdown", onPointerDown);
 el.score.addEventListener("pointermove", onPointerMove);
 el.score.addEventListener("pointerup", onPointerUp);
-el.score.addEventListener("pointercancel", onPointerUp);
+el.score.addEventListener("pointercancel", (event) => {
+  if (!state.drag) return;
+  state.drag = null;
+  render();
+});
 el.scoreWrap.addEventListener("touchstart", (event) => {
   if (state.drag) event.preventDefault();
 }, { passive: false });

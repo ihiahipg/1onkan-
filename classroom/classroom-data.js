@@ -219,7 +219,7 @@
         if (codeLabel) codeLabel.hidden = false;
         if (panel) panel.hidden = false;
         if (mainButton) mainButton.disabled = false;
-        setStatus("保存された参加コードを確認できません。事前テストページでコードを再入力してください。", true);
+        setStatus("保存された参加コードを確認できません。下の欄から参加コードを入力してください。", true);
         return;
       }
       if (panel) panel.hidden = false;
@@ -381,6 +381,55 @@
     }
   }
 
+  function installCodeRecovery(panel) {
+    const details = document.createElement("details");
+    details.className = "code-recovery";
+    const summary = document.createElement("summary");
+    summary.textContent = "参加コードを入力・変更する";
+    const label = document.createElement("label");
+    label.textContent = "先生から受け取った参加コード";
+    const input = document.createElement("input");
+    input.type = "password";
+    input.autocomplete = "off";
+    input.autocapitalize = "characters";
+    input.placeholder = "ABCD-EFGH-JKLM-NPQR";
+    label.append(input);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "コードを確認して保存";
+    details.append(summary, label, button);
+    panel.append(details);
+    details.open = !getSavedParticipantCode();
+    button.addEventListener("click", async () => {
+      const code = input.value.trim().toUpperCase().replace(/[\s-]/g, "");
+      if (!code) return setStatus("参加コードを入力してください。", true);
+      button.disabled = true;
+      try {
+        const result = await post({ action: "resolve_group", participantCode: code });
+        const group = String(result.assignedGroup || "").toUpperCase();
+        if (!["A", "B", "C", "D"].includes(group)) throw new Error("group_not_assigned");
+        if (!saveParticipantCode(code)) throw new Error("storage_unavailable");
+        input.value = "";
+        if (document.documentElement.dataset.mode === "training") {
+          if (redirectToAssignedGroup(group)) return;
+          await resolveSavedTrainingGroup(group);
+        } else {
+          setStatus("参加コードを保存しました。事後テストを開始できます。");
+        }
+        details.open = false;
+      } catch (error) {
+        const reason = error.serverResult?.error || error.message;
+        setStatus(reason === "invalid_participant_code"
+          ? "参加コードを確認できません。先生と一緒に入力を確認してください。"
+          : reason === "group_not_assigned"
+            ? "群割付がまだ完了していません。先生に確認してください。"
+            : "コードを保存できませんでした。通信とブラウザーの保存設定を確認してください。", true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   function initialize({ entryMode = "saved" } = {}) {
     const panel = document.querySelector("#pilotEntry");
     if (!panel) return;
@@ -395,15 +444,16 @@
     }
     const input = document.querySelector("#participantCode");
     const savedCode = getSavedParticipantCode();
+    if (!isEnrollmentPage && document.documentElement.dataset.mode === "training") installCodeRecovery(panel);
     if (input && savedCode) input.value = savedCode;
     const hasPending = readOutbox().length > 0 || readFinishOutbox().length > 0;
-    panel.hidden = !isEnrollmentPage && Boolean(savedCode);
+    panel.hidden = !isEnrollmentPage && Boolean(savedCode) && document.documentElement.dataset.mode !== "training";
     if (isEnrollmentPage && savedCode) void restoreBaselineForm(savedCode);
     setStatus(isEnrollmentPage
       ? "参加コードと音楽経験を確認して、事前テストを開始してください。"
       : savedCode
         ? "この端末に保存された参加コードで開始できます。"
-        : "参加コードがこの端末に保存されていません。事前テストページで入力した端末を使ってください。");
+        : "参加コードがこの端末にありません。下の欄に先生から受け取ったコードを入力してください。");
     const retry = document.querySelector("#retryPilotUpload");
     if (retry) retry.hidden = readOutbox().length === 0 && readFinishOutbox().length === 0;
     retry?.addEventListener("click", async () => {

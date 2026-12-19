@@ -391,7 +391,7 @@ h1 {
     </main>
 
     <script src="../classroom-data-config.js?v=confirm-v1"></script>
-    <script src="../classroom-data.js?v=code-recovery-v1"></script>
+    <script src="../classroom-data.js?v=start-recovery-v3"></script>
     <script src="../group-settings.js?v=snap-cue-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
@@ -767,10 +767,10 @@ function resumeAudio() {
   const audio = getAudio();
   if (audio.ctx.state === "running") return Promise.resolve(true);
   if (!audio.resumePromise) {
-    audio.resumePromise = audio.ctx.resume()
-      .then(() => audio.ctx.state === "running")
-      .catch(() => false)
-      .finally(() => { audio.resumePromise = null; });
+    audio.resumePromise = Promise.race([
+      audio.ctx.resume().then(() => audio.ctx.state === "running").catch(() => false),
+      new Promise(resolve => window.setTimeout(() => resolve(false), 4000)),
+    ]).finally(() => { audio.resumePromise = null; });
   }
   return audio.resumePromise;
 }
@@ -1211,14 +1211,18 @@ function startGame() {
   const audio = getAudio();
   const audioReady = resumeAudio();
   el.mainButton.disabled = true;
-  window.PilotStudyData.startSession({
-    code,
-    mode: STUDY_MODE,
-    pageGroup: ["A", "B", "C", "D"].includes(GROUP) ? GROUP : null,
-    sessionId,
-    appVersion: PILOT_APP_VERSION + "-no-keyboard-layout-v2-events-v1",
-    baseline,
-    headphoneType: el.headphoneType.value,
+  el.statusText.textContent = "音声と通信を確認しています…";
+  Promise.resolve(audioReady).then((running) => {
+    if (!running) throw new Error("音声を開始できませんでした。端末の音量を確認して、もう一度スタートを押してください。");
+    return window.PilotStudyData.startSession({
+      code,
+      mode: STUDY_MODE,
+      pageGroup: ["A", "B", "C", "D"].includes(GROUP) ? GROUP : null,
+      sessionId,
+      appVersion: PILOT_APP_VERSION + "-no-keyboard-layout-v2-events-v1",
+      baseline,
+      headphoneType: el.headphoneType.value,
+    });
   }).then(async (session) => {
     if (STUDY_MODE === "training" && session.assignedGroup !== GROUP) {
       throw new Error("参加コードの割当群とページが一致しません。割当群のURLを開いてください。");

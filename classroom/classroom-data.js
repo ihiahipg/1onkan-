@@ -46,7 +46,7 @@
     node.classList.toggle("error", isError);
     const panel = document.querySelector("#pilotEntry");
     if (panel && (enrollmentPage || isError)) panel.hidden = false;
-    else if (panel && !enrollmentPage && getSavedParticipantCode()) panel.hidden = true;
+    else if (panel && !enrollmentPage && getSavedParticipantCode() && document.documentElement.dataset.mode !== "training") panel.hidden = true;
     const hasPending = readOutbox().length > 0 || readFinishOutbox().length > 0;
     const retry = document.querySelector("#retryPilotUpload");
     if (retry && enabled) retry.hidden = !hasPending;
@@ -141,11 +141,16 @@
   async function post(body) {
     let response;
     try {
-      response = await fetch(endpoint, {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 15000);
+      try {
+        response = await fetch(endpoint, {
+        signal: controller.signal,
         method: "POST",
         headers: { apikey: publishableKey, "Content-Type": "application/json" },
         body: JSON.stringify(body),
-      });
+        });
+      } finally { window.clearTimeout(timeout); }
     } catch (cause) {
       const message = location.protocol === "file:"
         ? "HTMLファイルを直接開いているため、ブラウザーがSupabase接続を止めました。GitHub PagesのURLか http://localhost:5500/classroom/pretest/ を開いてください。"
@@ -230,6 +235,8 @@
       } else {
         setStatus("保存された参加コードの群を確認できませんでした。通信を確認してページを再読み込みしてください。", true);
       }
+    } finally {
+      if (mainButton) mainButton.disabled = false;
     }
   }
 
@@ -251,7 +258,8 @@
       try {
         await sendTrial(code, item);
       } catch {
-        remaining.push(item);
+        remaining.push(...pending.slice(pending.indexOf(item)));
+        break;
       }
     }
     if (!writeOutbox(remaining)) {
@@ -307,8 +315,9 @@
   }
 
   async function startSession({ code, mode, pageGroup, sessionId, appVersion, baseline, headphoneType }) {
-    const pendingCount = await flushOutbox(code);
-    if (pendingCount === 0) await flushPendingFinishes(code);
+    // Previous uploads must not hold the next practice start hostage.
+    const pendingCount = readOutbox().length;
+    if (pendingCount || readFinishOutbox().length) scheduleAutomaticRetry(1000);
     const result = await post({
       action: "start_session",
       participantCode: code,
@@ -332,7 +341,6 @@
   async function submitTrial({ code, sessionId, questionNumber, trial }) {
     const item = { sessionId, questionNumber, trial };
     try {
-      await flushOutbox(code);
       await sendTrial(code, item);
       const pendingCount = readOutbox().length;
       setStatus(pendingCount ? "前の回答を自動送信中です。" : "この問題のデータを送信しました。", pendingCount > 0);

@@ -243,9 +243,12 @@
         if (input) input.value = "";
         if (input) input.hidden = false;
         if (codeLabel) codeLabel.hidden = false;
-        if (panel) panel.hidden = false;
+        if (panel) {
+          panel.hidden = false;
+          installCodeRecovery(panel);
+        }
         if (mainButton) mainButton.disabled = false;
-        setStatus("保存された参加コードを確認できません。下の欄から参加コードを入力してください。", true);
+        setStatus("保存された参加コードを確認できません。先生に確認してください。", true);
         return;
       }
       if (panel) panel.hidden = false;
@@ -412,10 +415,11 @@
   }
 
   function installCodeRecovery(panel) {
+    if (!panel || getSavedParticipantCode() || panel.querySelector(".code-recovery")) return;
     const details = document.createElement("details");
     details.className = "code-recovery";
     const summary = document.createElement("summary");
-    summary.textContent = "参加コードを入力・変更する";
+    summary.textContent = "参加コードを入力する";
     const label = document.createElement("label");
     label.textContent = "先生から受け取った参加コード";
     const input = document.createElement("input");
@@ -431,6 +435,10 @@
     panel.append(details);
     details.open = !getSavedParticipantCode();
     button.addEventListener("click", async () => {
+      if (getSavedParticipantCode()) {
+        details.remove();
+        return;
+      }
       const code = input.value.trim().toUpperCase().replace(/[\s-]/g, "");
       if (!code) return setStatus("参加コードを入力してください。", true);
       button.disabled = true;
@@ -446,7 +454,7 @@
         } else {
           setStatus("参加コードを保存しました。事後テストを開始できます。");
         }
-        details.open = false;
+        details.remove();
       } catch (error) {
         const reason = error.serverResult?.error || error.message;
         setStatus(reason === "invalid_participant_code"
@@ -474,7 +482,7 @@
     }
     const input = document.querySelector("#participantCode");
     const savedCode = getSavedParticipantCode();
-    if (!isEnrollmentPage && document.documentElement.dataset.mode === "training") installCodeRecovery(panel);
+    if (!isEnrollmentPage && document.documentElement.dataset.mode === "training" && !savedCode) installCodeRecovery(panel);
     if (input && savedCode) input.value = savedCode;
     const hasPending = readOutbox().length > 0 || readFinishOutbox().length > 0;
     panel.hidden = !isEnrollmentPage && Boolean(savedCode) && document.documentElement.dataset.mode !== "training";
@@ -509,7 +517,8 @@
     const panel = document.querySelector("#pilotEntry");
     if (!panel) return;
     panel.hidden = false;
-    setStatus("参加コードを確認できません。参加コードの入力欄から再入力してください。", true);
+    if (document.documentElement.dataset.mode === "training") installCodeRecovery(panel);
+    setStatus("参加コードを確認できません。先生に確認してください。", true);
   }
 
   window.addEventListener("online", () => { void retryPendingAutomatically(); });

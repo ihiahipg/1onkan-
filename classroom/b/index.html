@@ -391,7 +391,7 @@ h1 {
     </main>
 
     <script src="../classroom-data-config.js?v=confirm-v1"></script>
-    <script src="../classroom-data.js?v=classroom-audit-v4"></script>
+    <script src="../classroom-data.js?v=classroom-code-entry-v5"></script>
     <script src="../group-settings.js?v=snap-cue-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
@@ -1220,7 +1220,7 @@ function startGame() {
   }
   const code = el.participantCode?.value.trim() || window.PilotStudyData.getSavedParticipantCode();
   if (!code) {
-    window.PilotStudyData.setStatus("参加コードがありません。上の「参加コードを入力・変更する」から入力してください。", true);
+    window.PilotStudyData.setStatus("参加コードがありません。上の「参加コードを入力する」から入力してください。", true);
     return;
   }
   const baseline = collectBaseline();

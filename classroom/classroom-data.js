@@ -12,6 +12,8 @@
   let enrollmentPage = false;
   let retryTimer = null;
   let retryInProgress = false;
+  let outboxFlush = null;
+  const FINISH_CODES_KEY = "pitchTrainerClassroomFinishCodesV1";
 
   function getSavedParticipantCode() {
     try {
@@ -23,6 +25,14 @@
 
   function saveParticipantCode(code) {
     try {
+      const previous = getSavedParticipantCode();
+      if (previous && previous !== code) {
+        const pending = readOutbox().map(item => ({ ...item, code: item.code || previous }));
+        if (!writeOutbox(pending)) return false;
+        const owners = readFinishCodes();
+        for (const id of readFinishOutbox()) owners[id] ||= previous;
+        localStorage.setItem(FINISH_CODES_KEY, JSON.stringify(owners));
+      }
       localStorage.setItem(PARTICIPANT_CODE_KEY, code);
       return true;
     } catch {
@@ -115,27 +125,38 @@
     }
   }
 
-  function queueFinish(sessionId) {
+  function readFinishCodes() {
+    try { return JSON.parse(localStorage.getItem(FINISH_CODES_KEY) || "{}") || {}; }
+    catch { return {}; }
+  }
+
+  function queueFinish(sessionId, code) {
+    try {
+      const owners = readFinishCodes();
+      owners[sessionId] = code;
+      localStorage.setItem(FINISH_CODES_KEY, JSON.stringify(owners));
+    } catch { return false; }
     const pending = readFinishOutbox();
     if (!pending.includes(sessionId)) pending.push(sessionId);
     return writeFinishOutbox(pending);
   }
 
+  function forgetFinish(sessionId) {
+    writeFinishOutbox(readFinishOutbox().filter(id => id !== sessionId));
+    const owners = readFinishCodes();
+    delete owners[sessionId];
+    try { localStorage.setItem(FINISH_CODES_KEY, JSON.stringify(owners)); } catch {}
+  }
+
   async function flushPendingFinishes(code) {
-    const remaining = [];
     for (const sessionId of readFinishOutbox()) {
-      if (readOutbox().some((item) => item.sessionId === sessionId)) {
-        remaining.push(sessionId);
-        continue;
-      }
+      if (readOutbox().some(item => item.sessionId === sessionId)) continue;
       try {
-        await post({ action: "finish_session", participantCode: code, sessionId });
-      } catch {
-        remaining.push(sessionId);
-      }
+        await post({ action: "finish_session", participantCode: readFinishCodes()[sessionId] || code, sessionId });
+        forgetFinish(sessionId);
+      } catch { /* Keep the finish request for a later retry. */ }
     }
-    writeFinishOutbox(remaining);
-    return remaining.length;
+    return readFinishOutbox().length;
   }
 
   async function post(body) {
@@ -250,23 +271,29 @@
     });
   }
 
+  function sameTrial(a, b) {
+    return a.sessionId === b.sessionId && a.questionNumber === b.questionNumber;
+  }
+
   async function flushOutbox(code) {
-    const pending = readOutbox();
-    if (!pending.length) return 0;
-    const remaining = [];
-    for (const item of pending) {
-      try {
-        await sendTrial(code, item);
-      } catch {
-        remaining.push(...pending.slice(pending.indexOf(item)));
-        break;
+    if (outboxFlush) return outboxFlush;
+    outboxFlush = (async () => {
+      // Remove only the acknowledged item from the latest queue. New answers
+      // may have been added while the network request was in flight.
+      for (const item of readOutbox()) {
+        try {
+          await sendTrial(item.code || code, item);
+          if (!writeOutbox(readOutbox().filter(entry => !sameTrial(entry, item)))) break;
+        } catch (error) {
+          if (error.status && error.status < 500) {
+            setStatus("保存できない回答があります。画面を閉じず先生へ知らせてください。", true);
+          }
+          break;
+        }
       }
-    }
-    if (!writeOutbox(remaining)) {
-      setStatus("未送信データを端末に保存できませんでした。画面を閉じずに先生へ知らせてください。", true);
-      return pending.length;
-    }
-    return remaining.length;
+      return readOutbox().length;
+    })().finally(() => { outboxFlush = null; });
+    return outboxFlush;
   }
 
   async function baselineCacheKey(code) {
@@ -339,50 +366,45 @@
   }
 
   async function submitTrial({ code, sessionId, questionNumber, trial }) {
-    const item = { sessionId, questionNumber, trial };
-    try {
-      await sendTrial(code, item);
-      const pendingCount = readOutbox().length;
-      setStatus(pendingCount ? "前の回答を自動送信中です。" : "この問題のデータを送信しました。", pendingCount > 0);
-      if (pendingCount) scheduleAutomaticRetry();
-    } catch (error) {
-      if (!error.status || error.status >= 500) {
-        const pending = readOutbox();
-        if (!pending.some((entry) => entry.sessionId === sessionId && entry.questionNumber === questionNumber)) {
-          pending.push(item);
-        }
-        if (writeOutbox(pending)) {
-          setStatus("通信が不安定なため、回答を端末に一時保存しました。接続が戻ると自動送信します。", true);
-          scheduleAutomaticRetry(5000);
-        } else {
-          setStatus("送信と端末保存に失敗しました。画面を閉じずに先生へ知らせてください。", true);
-        }
-      } else {
-        setStatus(`データを受け付けられませんでした（${error.message}）。先生へ知らせてください。`, true);
-      }
+    const item = { code, sessionId, questionNumber, trial };
+    const pending = readOutbox();
+    if (!pending.some(entry => sameTrial(entry, item))) pending.push(item);
+    if (!writeOutbox(pending)) {
+      setStatus("回答を端末に保存できませんでした。画面を閉じず先生へ知らせてください。", true);
+      return;
     }
+    const remaining = await flushOutbox(code);
+    if (remaining) {
+      setStatus("未送信の回答は端末に保存されています。通信復帰後に再送します。", true);
+      scheduleAutomaticRetry(5000);
+    } else setStatus("回答を送信しました。");
   }
 
   async function finishSession({ code, sessionId }) {
+    if (!queueFinish(sessionId, code)) {
+      setStatus("終了記録を端末に保存できません。画面を閉じず先生へ知らせてください。", true);
+    }
     try {
       const pendingCount = await flushOutbox(code);
       if (pendingCount > 0) {
-        queueFinish(sessionId);
+        queueFinish(sessionId, code);
         setStatus("回答を端末に一時保存しました。通信が戻ると自動送信します。", true);
         scheduleAutomaticRetry(5000);
         return;
       }
       await post({ action: "finish_session", participantCode: code, sessionId });
-      writeFinishOutbox(readFinishOutbox().filter((id) => id !== sessionId));
+      forgetFinish(sessionId);
       setStatus("回答データを送信しました。");
     } catch (error) {
       const reason = error.serverResult?.error;
       if (reason === "assessment_requires_answers") {
+        forgetFinish(sessionId);
         setStatus("スキップした問題があるため、このテストは完了扱いになっていません。もう一度開始して全問に回答してください。", true);
       } else if (reason === "pretest_limit_reached" || reason === "posttest_already_submitted") {
+        forgetFinish(sessionId);
         setStatus("このテストは別の画面ですでに完了しています。先生へ知らせてください。", true);
       } else {
-        queueFinish(sessionId);
+        queueFinish(sessionId, code);
         setStatus("回答を端末に一時保存しました。通信が戻ると自動送信します。", true);
         scheduleAutomaticRetry(5000);
       }
@@ -487,7 +509,7 @@
     const panel = document.querySelector("#pilotEntry");
     if (!panel) return;
     panel.hidden = false;
-    setStatus("参加コードを確認できません。事前テストページでコードを再入力してください。", true);
+    setStatus("参加コードを確認できません。参加コードの入力欄から再入力してください。", true);
   }
 
   window.addEventListener("online", () => { void retryPendingAutomatically(); });
@@ -501,6 +523,7 @@
     setStatus,
     getSavedParticipantCode,
     saveParticipantCode,
+    clearSavedParticipantCode,
     redirectToAssignedGroup,
     startSession,
     showCodeFallback,

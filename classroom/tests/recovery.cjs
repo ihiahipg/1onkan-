@@ -1,0 +1,21 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+let source=fs.readFileSync(require('path').join(__dirname,'../classroom-data.js'),'utf8').replace('window.PilotStudyData = {','window.PilotStudyData = { flushOutbox, readOutbox, readFinishOutbox, queueFinish, flushPendingFinishes,');
+const store=new Map(), calls=[];let offline=false,block=null;
+const storage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+const node={classList:{toggle(){}},hidden:false};
+const window={PILOT_DATA_CONFIG:{projectUrl:'https://example.supabase.co',publishableKey:'sb_publishable_test'},setTimeout:()=>1,clearTimeout(){},addEventListener(){},crypto:require('crypto').webcrypto};
+const ctx={window,localStorage:storage,document:{querySelector:()=>node,addEventListener(){},documentElement:{dataset:{mode:'training'}}},location:{protocol:'https:'},navigator:{onLine:true},AbortController,setTimeout:()=>1,clearTimeout(){},fetch:async(url,opts)=>{const b=JSON.parse(opts.body);calls.push(b);if(block)await block;if(offline)throw Error('offline');return {ok:true,json:async()=>({saved:true,sessionId:b.sessionId,assignedGroup:'A'})}}};
+vm.runInNewContext(source,ctx);
+(async()=>{
+const api=window.PilotStudyData;
+api.saveParticipantCode('CODE1');offline=true;
+await api.submitTrial({code:'CODE1',sessionId:'s1',questionNumber:1,trial:{}});assert.equal(api.readOutbox().length,1);
+api.saveParticipantCode('CODE2');offline=false;
+await api.flushOutbox('CODE2');assert.equal(calls.at(-1).participantCode,'CODE1');assert.equal(api.readOutbox().length,0);
+let release;block=new Promise(r=>release=r);
+const first=api.submitTrial({code:'CODE2',sessionId:'s2',questionNumber:1,trial:{}});
+const second=api.submitTrial({code:'CODE2',sessionId:'s2',questionNumber:2,trial:{}});
+release();block=null;await Promise.all([first,second]);await api.flushOutbox('CODE2');assert.equal(api.readOutbox().length,0);
+api.queueFinish('s2','CODE2');api.saveParticipantCode('CODE3');await api.flushPendingFinishes('CODE3');assert.equal(calls.at(-1).participantCode,'CODE2');assert.equal(api.readFinishOutbox().length,0);
+console.log('PASS offline queue, ownership, concurrent submissions, finish ownership');
+})().catch(e=>{console.error(e);process.exitCode=1});

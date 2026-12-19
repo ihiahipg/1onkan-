@@ -386,7 +386,7 @@ h1 {
     </main>
 
     <script src="../classroom-data-config.js?v=confirm-v1"></script>
-    <script src="../classroom-data.js?v=code-recovery-v1"></script>
+    <script src="../classroom-data.js?v=classroom-audit-v4"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
 const PITCH_CLASS_NAMES = ["ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ"];
@@ -968,7 +968,33 @@ function startQuestion() {
   playQuestionPrompt(audio, note, referenceNote);
 }
 
+function resumeAssessmentAudio() {
+  const { ctx } = getAudio();
+  if (ctx.state === "running") return Promise.resolve(true);
+  return Promise.race([
+    ctx.resume().then(() => ctx.state === "running").catch(() => false),
+    new Promise(resolve => window.setTimeout(() => resolve(false), 4000)),
+  ]);
+}
+
+function pauseQuestionForAudio() {
+  state.promptTimers.forEach(timer => window.clearTimeout(timer));
+  state.promptTimers = [];
+  stopActiveShotTones();
+  if (state.phase !== "playing") return;
+  state.promptPhase = "ready";
+  state.drag = null;
+  enforceSilentSlider();
+  if (state.audio) {
+    const { ctx, userGain } = state.audio;
+    userGain.gain.cancelScheduledValues(ctx.currentTime);
+    userGain.gain.setValueAtTime(0, ctx.currentTime);
+  }
+  render();
+}
+
 function playQuestionPrompt(audio, note, referenceNote) {
+  if (audio.ctx.state !== "running") return pauseQuestionForAudio();
   state.promptPhase = "reference";
   // Play the reference first, then the target once. The target is silent while
   // The assigned condition controls whether the pitch slider is audible.
@@ -987,12 +1013,14 @@ function playQuestionPrompt(audio, note, referenceNote) {
   playReferenceTone(referenceNote.freq);
   state.promptTimers.push(window.setTimeout(() => {
     if (state.phase !== "playing") return;
+    if (audio.ctx.state !== "running") return pauseQuestionForAudio();
     state.promptPhase = "target";
     render();
     playTargetTone(note.freq);
   }, 1450));
   state.promptTimers.push(window.setTimeout(() => {
     if (state.phase !== "playing") return;
+    if (audio.ctx.state !== "running") return pauseQuestionForAudio();
     state.promptPhase = "adjust";
     // The target has finished. Start the reference-pitch slider tone and keep
     // it audible continuously so dragging changes pitch without starting audio.
@@ -1194,9 +1222,11 @@ function startGame() {
     ? window.crypto.randomUUID()
     : createPilotUuid();
   const audio = getAudio();
-  const audioReady = audio.ctx.resume().catch(() => {});
+  const audioReady = resumeAssessmentAudio();
   el.mainButton.disabled = true;
-  window.PilotStudyData.startSession({
+  Promise.resolve(audioReady).then(running => {
+    if (!running) throw new Error("音声を開始できませんでした。もう一度スタートを押してください。");
+    return window.PilotStudyData.startSession({
     code,
     mode: STUDY_MODE,
     pageGroup: ["A", "B", "C", "D"].includes(GROUP) ? GROUP : null,
@@ -1204,6 +1234,7 @@ function startGame() {
     appVersion: PILOT_APP_VERSION + "-assessment-release-v1",
     baseline,
     headphoneType: el.headphoneType.value,
+    });
   }).then(async (session) => {
     if (STUDY_MODE === "training" && session.assignedGroup !== GROUP) {
       throw new Error("参加コードの割当群とページが一致しません。割当群のURLを開いてください。");
@@ -1842,8 +1873,16 @@ el.mainButton.addEventListener("click", () => {
     startGame();
   } else if (state.phase === "playing" && state.promptPhase === "ready") {
     const audio = getAudio();
-    void audio.ctx.resume().catch(() => {});
-    playQuestionPrompt(audio, state.targetNote, currentReferenceNote);
+    el.mainButton.disabled = true;
+    void resumeAssessmentAudio().then(running => {
+      if (state.phase !== "playing" || state.promptPhase !== "ready") return;
+      if (!running) {
+        pauseQuestionForAudio();
+        el.statusText.textContent = "音声を開始できません。もう一度「音を聴く」を押してください。";
+        return;
+      }
+      playQuestionPrompt(audio, state.targetNote, currentReferenceNote);
+    }).finally(() => { if (state.promptPhase === "ready") el.mainButton.disabled = false; });
   } else if (state.phase === "playing") {
     if (state.promptPhase !== "adjust") return;
     // Skipping a question counts as an incorrect answer.
@@ -1877,6 +1916,9 @@ el.scoreWrap.addEventListener("touchstart", (event) => {
 el.scoreWrap.addEventListener("touchmove", (event) => {
   if (state.drag) event.preventDefault();
 }, { passive: false });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && state.phase === "playing") pauseQuestionForAudio();
+});
 window.addEventListener("pagehide", endRound);
 
 render();

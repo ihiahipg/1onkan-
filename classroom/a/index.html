@@ -391,7 +391,7 @@ h1 {
     </main>
 
     <script src="../classroom-data-config.js?v=confirm-v1"></script>
-    <script src="../classroom-data.js?v=start-recovery-v3"></script>
+    <script src="../classroom-data.js?v=classroom-audit-v4"></script>
     <script src="../group-settings.js?v=snap-cue-v1"></script>
     <script>
 const REFERENCE_FREQUENCIES = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25];
@@ -750,7 +750,10 @@ function getAudio() {
   };
   ctx.addEventListener("statechange", () => {
     if (state.audio?.ctx !== ctx) return;
-    if (ctx.state !== "running" && state.phase === "playing") state.audioWasInterrupted = true;
+    if (ctx.state !== "running" && state.phase === "playing") {
+      state.audioWasInterrupted = false;
+      pauseQuestionForAudio();
+    }
     if (ctx.state === "running" && document.visibilityState === "visible" && state.audioWasInterrupted) {
       state.audioWasInterrupted = false;
       if (state.phase === "playing" && state.targetNote) {
@@ -987,7 +990,27 @@ function startQuestion() {
   playQuestionPrompt(audio, note, referenceNote);
 }
 
+function pauseQuestionForAudio() {
+  state.promptTimers.forEach(timer => window.clearTimeout(timer));
+  state.promptTimers = [];
+  stopActiveShotTones();
+  if (state.phase !== "playing") return;
+  state.promptPhase = "ready";
+  state.drag = null;
+  enforceSilentSlider();
+  if (state.audio) {
+    const { ctx, userGain } = state.audio;
+    userGain.gain.cancelScheduledValues(ctx.currentTime);
+    userGain.gain.setValueAtTime(0, ctx.currentTime);
+  }
+  render();
+}
+
 function playQuestionPrompt(audio, note, referenceNote) {
+  if (audio.ctx.state !== "running") {
+    pauseQuestionForAudio();
+    return;
+  }
   state.promptPhase = "reference";
   // Play the reference first, then the target once. The target is silent while
   // The assigned condition controls whether the pitch slider is audible.
@@ -1006,12 +1029,14 @@ function playQuestionPrompt(audio, note, referenceNote) {
   playReferenceTone(referenceNote.freq);
   state.promptTimers.push(window.setTimeout(() => {
     if (state.phase !== "playing") return;
+    if (audio.ctx.state !== "running") return pauseQuestionForAudio();
     state.promptPhase = "target";
     render();
     playTargetTone(note.freq);
   }, 1450));
   state.promptTimers.push(window.setTimeout(() => {
     if (state.phase !== "playing") return;
+    if (audio.ctx.state !== "running") return pauseQuestionForAudio();
     state.promptPhase = "adjust";
     // The target has finished. Start the reference-pitch slider tone and keep
     // it audible continuously so dragging changes pitch without starting audio.
@@ -1775,8 +1800,16 @@ el.mainButton.addEventListener("click", () => {
     startGame();
   } else if (state.phase === "playing" && state.promptPhase === "ready") {
     const audio = getAudio();
-    void audio.ctx.resume().catch(() => {});
-    playQuestionPrompt(audio, state.targetNote, currentReferenceNote);
+    el.mainButton.disabled = true;
+    void resumeAudio().then(running => {
+      if (state.phase !== "playing" || state.promptPhase !== "ready") return;
+      if (!running) {
+        pauseQuestionForAudio();
+        el.statusText.textContent = "音声を開始できません。もう一度「音を聴く」を押してください。";
+        return;
+      }
+      playQuestionPrompt(audio, state.targetNote, currentReferenceNote);
+    }).finally(() => { if (state.promptPhase === "ready") el.mainButton.disabled = false; });
   } else if (state.phase === "playing") {
     if (state.promptPhase !== "adjust") return;
     // Skipping a question counts as an incorrect answer.
@@ -1815,7 +1848,8 @@ document.addEventListener("pointerdown", () => {
 }, { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && state.phase === "playing") {
-    state.audioWasInterrupted = true;
+    state.audioWasInterrupted = false;
+    pauseQuestionForAudio();
   } else if (document.visibilityState === "visible" && state.audio) {
     void resumeAudio();
   }
